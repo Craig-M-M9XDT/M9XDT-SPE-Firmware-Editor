@@ -54,6 +54,7 @@ class EditingProfile:
     cat60: int
     fingerprint: str
     validation: str
+    first_bank_blocks: int = 7
 
     @property
     def width(self) -> int:
@@ -62,6 +63,9 @@ class EditingProfile:
     @property
     def label(self) -> str:
         return f"{self.family} {self.release}"
+
+    def table_offset(self, chip: int, address: int) -> int:
+        return package_offset(chip, address, self.first_bank_blocks)
 
 
 def _profile(
@@ -77,6 +81,8 @@ def _profile(
     cat60: int,
     fingerprint: str,
     validation: str = "Recovered v2.2 profile; independently regression-checked against the recovered package set.",
+    *,
+    first_bank_blocks: int = 7,
 ) -> EditingProfile:
     return EditingProfile(
         family,
@@ -91,10 +97,20 @@ def _profile(
         cat60,
         fingerprint,
         validation,
+        first_bank_blocks,
     )
 
 
 PROFILES = (
+    _profile("Expert 2K-FA", "19_03_13_X2", ".pk1", 30, 0x54D8, 11, 0x1418C, 18, 154, 11,
+             "d2ef70c4bcfaac4a1f918e606b29fe3e183b37ba8893f4f8038b98a1cd3bca36", first_bank_blocks=6,
+             validation="v4.3 six-block first bank; table comparison and offline save/reopen."),
+    _profile("Expert 2K-FA", "19_06_15_A/3s", ".pk1", 31, 0x54D8, 11, 0x15644, 18, 154, 11,
+             "d426e12c884c695a518b43907b1bc2fbe44e47739265be64ef5c0d84ae43695d", first_bank_blocks=6,
+             validation="v4.3 six-block first bank; table comparison and offline save/reopen."),
+    _profile("Expert 2K-FA", "19_10_15_A/3s", ".pk1", 32, 0x5530, 11, 0x15CB0, 18, 154, 11,
+             "7ac667060fc9f6c0448b2f49cef0b56d35774ed604911e490d96fb48c8e92b04", first_bank_blocks=6,
+             validation="v4.3 six-block first bank; table comparison and offline save/reopen."),
     _profile("Expert 1.5K-FA", "01_07_21_A", ".pk3", 40, 23340, 12, 113872, 28, 155, 0, "79b793708953755bdf4e0f25ab8fef459bdb9ea7866024b81770433c053c22fe"),
     _profile("Expert 1.3K-FA", "02_12_20_C", ".pk2", 39, 23184, 12, 112328, 28, 155, 0, "657090173caf181358997fa193e1b9e22e53feef82277a900e80af53abf6e066"),
     _profile("Expert 1.3K-FA", "09_03_21_A", ".pk2", 40, 23184, 12, 113588, 28, 155, 0, "b66e4b8b5d50253cc7072c8eec96fcbd210e264fb5b6bcd84a88a0216b30875f"),
@@ -172,8 +188,8 @@ def block_offset(block: int) -> int:
     return len(MAGIC) + block * STRIDE
 
 
-def package_offset(chip: int, address: int) -> int:
-    block = (7 if chip == 2 else 0) + address // BLOCK_SIZE
+def package_offset(chip: int, address: int, first_bank_blocks: int = 7) -> int:
+    block = (first_bank_blocks if chip == 2 else 0) + address // BLOCK_SIZE
     return block_offset(block) + address % BLOCK_SIZE
 
 
@@ -185,6 +201,16 @@ def _write(data: bytearray, offset: int, width: int, value: int) -> None:
     if not 0 <= value < 1 << (8 * width):
         raise ValueError(f"Value {value} does not fit in {width} bytes.")
     data[offset : offset + width] = value.to_bytes(width, "little")
+
+
+def _read_table(data, profile, chip, address, width):
+    return int.from_bytes(bytes(data[profile.table_offset(chip, address + i)]
+                                for i in range(width)), "little")
+
+
+def _write_table(data, profile, chip, address, width, value):
+    for i, byte in enumerate(value.to_bytes(width, "little")):
+        data[profile.table_offset(chip, address + i)] = byte
 
 
 def check_package(data: bytes) -> dict:
@@ -230,14 +256,14 @@ def _read_cat(data: bytes | bytearray, profile: EditingProfile) -> list[Frequenc
     rows = []
     for index in range(profile.cat_count):
         offset = profile.cat_offset + index * 6
-        identifier = data[package_offset(1, offset + 4)]
+        identifier = data[profile.table_offset(1, offset + 4)]
         band = 10 if identifier == profile.cat60 else identifier - 1
         rows.append(
             FrequencyRow(
                 offset=offset,
                 band=band,
-                low=_read(data, package_offset(1, offset), 2),
-                high=_read(data, package_offset(1, offset + 2), 2),
+                low=_read_table(data, profile, 1, offset, 2),
+                high=_read_table(data, profile, 1, offset + 2, 2),
             )
         )
     return rows
@@ -252,13 +278,13 @@ def _read_sub(data: bytes | bytearray, profile: EditingProfile) -> list[Frequenc
         rows.append(
             FrequencyRow(
                 offset=values,
-                band=_read(data, package_offset(2, base + 6), 2),
-                slot=_read(data, package_offset(2, base + 2), 2),
-                filter=_read(data, package_offset(2, base + 4), 2),
-                low=_read(data, package_offset(2, values), width),
-                high=_read(data, package_offset(2, values + width), width),
-                hold_low=_read(data, package_offset(2, values + width * 2), width),
-                hold_high=_read(data, package_offset(2, values + width * 3), width),
+                band=_read_table(data, profile, 2, base + 6, 2),
+                slot=_read_table(data, profile, 2, base + 2, 2),
+                filter=_read_table(data, profile, 2, base + 4, 2),
+                low=_read_table(data, profile, 2, values, width),
+                high=_read_table(data, profile, 2, values + width, width),
+                hold_low=_read_table(data, profile, 2, values + width * 2, width),
+                hold_high=_read_table(data, profile, 2, values + width * 3, width),
             )
         )
     return rows
@@ -271,14 +297,14 @@ def normalized_fingerprint(data: bytes, profile: EditingProfile) -> str:
     work = bytearray(data)
     for row in _read_cat(data, profile):
         for relative in range(4):
-            work[package_offset(1, row.offset + relative)] = 0
+            work[profile.table_offset(1, row.offset + relative)] = 0
     for row in _read_sub(data, profile):
         if 0 <= row.band <= 10:
             # Recalculate the package offset for every byte. A table field may
             # cross a 4096-byte payload boundary, where the PK container inserts
             # a five-byte checksum/header gap.
             for relative in range(profile.width * 4):
-                work[package_offset(2, row.offset + relative)] = 0
+                work[profile.table_offset(2, row.offset + relative)] = 0
     for block in range(profile.blocks):
         start = block_offset(block) + BLOCK_SIZE
         work[start : start + 4] = b"\x00" * 4
@@ -486,12 +512,13 @@ class FirmwareImage:
         self.validate()
         output = bytearray(self.source)
         for row in self.cat:
-            _write(output, package_offset(1, row.offset), 2, row.low)
-            _write(output, package_offset(1, row.offset + 2), 2, row.high)
+            _write_table(output, self.profile, 1, row.offset, 2, row.low)
+            _write_table(output, self.profile, 1, row.offset + 2, 2, row.high)
         for row in self.sub:
             if 0 <= row.band <= 10:
                 for index, value in enumerate((row.low, row.high, row.hold_low, row.hold_high)):
-                    _write(output, package_offset(2, row.offset + index * self.profile.width), self.profile.width, value)
+                    _write_table(output, self.profile, 2, row.offset + index * self.profile.width,
+                                 self.profile.width, value)
         total = 0
         for block in range(self.profile.blocks):
             start = block_offset(block)

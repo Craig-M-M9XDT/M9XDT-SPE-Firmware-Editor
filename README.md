@@ -1,10 +1,10 @@
-# M9XDT SPE Firmware Editor v4.2
+# M9XDT SPE Firmware Editor v4.3
 
-Download the v4.2 Windows ZIP, extract it and run M9XDT_SPE_Firmware_Editor.exe from the Windows_App folder. Keep the app folder together.
+Download the v4.3 Windows ZIP, extract it and run M9XDT_SPE_Firmware_Editor.exe from the Windows_App folder. Keep the app folder together.
 
 Open a firmware file you obtained for your own amplifier. A ZIP can contain one PK1–PK5 package. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified packages stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
-The reference catalogue records 24 recovered packages. Offline editing is supported for 23. The 2011 Expert 2K-FA 17_05_11_A.pk1 is read-only. Original 1K-FA and Taurus editing still require verified layouts and reference files. Firmware transfer is handled separately by SPE's own utility.
+The reference catalogue records 27 recovered packages. Offline editing is supported for 26, including the Expert 2K-FA revisions 19_03_13_X2, 19_06_15_A/3s and 19_10_15_A/3s. The 2011 Expert 2K-FA 17_05_11_A.pk1 is read-only. Original 1K-FA and Taurus editing still require verified layouts and reference files. Firmware transfer is handled separately by SPE's own utility.
 
 ## Copyright and use
 

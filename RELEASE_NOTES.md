@@ -1,8 +1,10 @@
-# M9XDT SPE Firmware Editor v4.2
+# M9XDT SPE Firmware Editor v4.3
 
 The standalone Windows editor opens user-supplied SPE firmware and single-package ZIPs. It includes a continuous HF preset for verified profiles, a recovered-release hash catalogue, an integrated guide, and About and Donate.
 
-The reference catalogue lists 24 recovered files. Offline editing and save/reopen checks passed for 23 files. Expert 2K-FA 17_05_11_A remains read-only. Unknown layouts are available for inspection without enabling edits.
+Added three Expert 2K-FA profiles for 19_03_13_X2, 19_06_15_A/3s and 19_10_15_A/3s. The editor accounts for their six-block first firmware bank. All three reproduced the original file byte for byte without edits and passed an offline save and reopen after the continuous HF preset. Non-frequency data and record markers were preserved.
+
+The reference catalogue lists 27 recovered files. Offline editing is enabled for 26. Expert 2K-FA 17_05_11_A and unverified files remain read-only.
 
 Extract the Windows ZIP and open M9XDT_SPE_Firmware_Editor.exe in Windows_App. Keep the full folder together. The Windows binary is unsigned.
 
