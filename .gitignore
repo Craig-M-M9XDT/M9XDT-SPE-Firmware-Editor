@@ -1,0 +1,27 @@
+# Local builds and Python caches
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.spec
+*.exe
+*.dll
+*.msi
+*.zip
+*.7z
+*.rar
+*.iso
+
+# Owner-supplied firmware and private research
+*.[pP][kK][1-5]
+*.[bB][iI][nN]
+*.[rR][oO][mM]
+*.hex
+*.srec
+*.cap
+*.pcap*
+firmware_library/
+legacy_v2_2/
+term-offline-build/
+private/
