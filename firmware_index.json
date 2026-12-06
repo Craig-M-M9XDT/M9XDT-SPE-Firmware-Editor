@@ -1,35 +1,188 @@
 {
   "schema": 1,
-  "generated_for": "M9XDT SPE Firmware Editor v4.3",
-  "scope": "Unique recovered SPE PK1/PK2/PK3 packages found in the supplied project and local archives on 2026-12-06.",
+  "generated_for": "M9XDT SPE Firmware Editor v4.4 preview",
+  "scope": "Unique recovered SPE PK1/PK2/PK3/PK4 packages found in the supplied project and owner-supplied reference files on 2026-12-06.",
   "verification_policy": "A listed file is editable only when runtime container checksums and its normalised fingerprint match a verified editing profile. Index membership never bypasses that gate.",
   "packages": [
-    {"filename":"19_03_13_X2.pk1","sha256":"de5edf1d176a0e25dae2f0af51d7e7484b6510692948c4ef6cbe494a5497a94e","source_class":"recovered-candidate","provenance":"User-supplied reference; embedded Expert 2K-FA Rel.19_03_13_X2"},
-    {"filename":"19_06_15_A.pk1","sha256":"98d4821f2dd7051cf4fde4b1f1ea48e43fba7d7c0113103812644c003c2c5a08","source_class":"recovered-candidate","provenance":"User-supplied reference; embedded Expert 2K-FA Rel.19_06_15_A/3s"},
-    {"filename":"19_10_15_A_3s.pk1","sha256":"7afbb9535e34220837ae3ee77bd4e286283ca50ca493ec789c4558eee9a17bd0","source_class":"recovered-candidate","provenance":"User-supplied reference; embedded Expert 2K-FA Rel.19_10_15_A/3s"},
-    {"filename":"02_12_20_C_M9XDT_wideband.pk2","sha256":"295778fef266bf5cedcc21f9fb0ef54b5a687aeda34c38fded3a1d478a219035","source_class":"modified-candidate","provenance":"Recovered as m9xdt wideband firmware.pk2"},
-    {"filename":"01_07_21_A.pk3","sha256":"f1e18c55a46baecc357e0dba3955f426ccc5f9caa38fc49f9a41a04695d1414b","source_class":"stock-candidate","provenance":"1.5K Firmware_01_07_21_A.zip"},
-    {"filename":"02_12_20_C.pk2","sha256":"5904dd070b1ead2928fd25fb3fc850dd007497e998314d05e9eb9c7b1820fd39","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"09_03_21_A.pk2","sha256":"d9ecdf403cd8c210f35f721639e5bf85a3682cbaa4a5ede66eac7618bb6d6c0a","source_class":"stock-candidate","provenance":"09_03_21_A.zip"},
-    {"filename":"09_11_21_B_V3.pk2","sha256":"d346c94d86a638c0a2a7ed7906d24931a2d2ed5593f7e4e9f8464b3ba630719c","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"13_05_21_A.pk3","sha256":"5ea71c241461457506d2763ecbe0a33fddcfb8c8fefc25cd109d8fb35642b3b4","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"13_08_20_A.pk1","sha256":"68ceb5279a5fd545e481035e28a904d088046882a582e12f002b319c01791144","source_class":"stock-candidate","provenance":"13_08_20_A_3s.zip and matching direct package"},
-    {"filename":"13_08_20_A_M9XDT_12M_10M_EXPERIMENTAL.pk1","sha256":"708b3681affbc6e044e92a108e3578c58e63313a860e0ad04421d9c8ddd01e9e","source_class":"modified-candidate","provenance":"SPE_Expert_2K-FA_13_08_20_A_12m_10m_Experimental.zip"},
-    {"filename":"13_08_20_D.pk1","sha256":"cbb5e16d65b6108306813592d7fc02ec6b582a62258ba074927d9efacf5bbf75","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"14_10_15_A_15s.pk2","sha256":"75d0d71cefc6c276f57a0122f183d7501d200def95370c9872dc5e1cd14ae33f","source_class":"stock-candidate","provenance":"14_10_15_A_15s.pk2.zip"},
-    {"filename":"15_04_26_A_V3.pk2","sha256":"f8a3cb035409a5c74494b91ece8326ead65a630f73dbdcdd19314014d6a95510","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"17_05_11_A.pk1","sha256":"ad0bf68bb74e1105588b9aba76517e4171505acb86bab9e2ad1aad3cbbb11106","source_class":"stock-candidate","provenance":"Firmware_2K_FA_17_05_11_A.zip (duplicate archive matched)"},
-    {"filename":"18_10_21_B_V3.pk3","sha256":"053e338863692b2213342b7ce2fc0b58abcf9d1b65b8361bdea714983a9092b9","source_class":"stock-candidate","provenance":"18_10_21_B_V3.zip"},
-    {"filename":"19_09_23_A_V3.pk2","sha256":"770352d7fe67dbbcda3085bf7d2f1fb54d4bf7435e57e61d62805e86eb2afa9e","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"21_09_22_A_V3.pk2","sha256":"ab45e01701b838e6b55f49e5936f30a2bf8ea1c79de97fa7fe8ced42c188ec7d","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"22_10_24_A_V3.pk2","sha256":"b0047332c6703b9453fde93e3a16a1bfb22922f781e05c70468a33889d378e01","source_class":"stock-candidate","provenance":"Recovered direct package and matching June 2025 archive entry"},
-    {"filename":"22_10_24_A_V3_edited.pk2","sha256":"723921cb9163dc515f1ac2c415d1c7cd0653af4074e2ff8ac8da96f9ac03caf5","source_class":"modified-candidate","provenance":"Recovered user-edited direct package"},
-    {"filename":"24_01_24_A_V3.pk3","sha256":"de674f5a5096b2c9e7bcb6a6b7ab31085c669430ca0dbd9ce4f75016e35ef284","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"26_07_24_A_V3.pk2","sha256":"f1e9388476d5a38e0ed91fd7fcf0e3c0895b645e61cea5c236f8310586c78a81","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"28_09_21_A_V3.pk3","sha256":"ad1241e4cfd47e668539b70277d9355dc7ff445f39f5936829296990f081b30e","source_class":"stock-candidate","provenance":"Recovered direct package (duplicate copy matched)"},
-    {"filename":"28_09_21_A_V3_M9XDT_edited.pk3","sha256":"2993a69b3dcf6201a5245832fab2b87c65eed464c6350f45cdda6ea503fe9e86","source_class":"modified-candidate","provenance":"Recovered user-edited direct package"},
-    {"filename":"29_07_19_A.pk3","sha256":"329261b2f1be7882838589b0a13ede6939203460d7002bcde0bb67f90bfc5c18","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"30_09_20_D.pk2","sha256":"4fbd42a17e29af5cf35b5195983523036e3ddc227f4f0bc62c1adeb3a25dc42e","source_class":"stock-candidate","provenance":"Recovered direct package"},
-    {"filename":"31_07_18_C_15s.pk2","sha256":"e6bd24fdb937108af53ecd7e50a9f2b44626606ef7ffd717a007a21c6200a2dc","source_class":"stock-candidate","provenance":"31_07_18_C_15s.zip"}
+    {
+      "filename": "02_05_24_A_T.pk4",
+      "sha256": "3bbf95a263b8a78603d23504011eaa3591b485be62f7a9899bb98b857ef8a558",
+      "source_class": "stock-candidate",
+      "provenance": "Owner-supplied Taurus PK4 reference; independent package and table layout checks, hardware acceptance untested"
+    },
+    {
+      "filename": "28_03_25_A_T.pk4",
+      "sha256": "c2e84856f764b6363c2a01e53c96702cd09302c254288f44f01b165b83f1bb81",
+      "source_class": "stock-candidate",
+      "provenance": "Owner-supplied Taurus PK4 reference; independent package and table layout checks, hardware acceptance untested"
+    },
+    {
+      "filename": "29_04_25_A_T.pk4",
+      "sha256": "28e05dc72c3ced3521a5de83fd728cd00ca9118ef374b4b78a9d102c7be9b31e",
+      "source_class": "stock-candidate",
+      "provenance": "Owner-supplied Taurus PK4 reference; independent package and table layout checks, hardware acceptance untested"
+    },
+    {
+      "filename": "19_03_13_X2.pk1",
+      "sha256": "de5edf1d176a0e25dae2f0af51d7e7484b6510692948c4ef6cbe494a5497a94e",
+      "source_class": "recovered-candidate",
+      "provenance": "User-supplied reference; embedded Expert 2K-FA Rel.19_03_13_X2"
+    },
+    {
+      "filename": "19_06_15_A.pk1",
+      "sha256": "98d4821f2dd7051cf4fde4b1f1ea48e43fba7d7c0113103812644c003c2c5a08",
+      "source_class": "recovered-candidate",
+      "provenance": "User-supplied reference; embedded Expert 2K-FA Rel.19_06_15_A/3s"
+    },
+    {
+      "filename": "19_10_15_A_3s.pk1",
+      "sha256": "7afbb9535e34220837ae3ee77bd4e286283ca50ca493ec789c4558eee9a17bd0",
+      "source_class": "recovered-candidate",
+      "provenance": "User-supplied reference; embedded Expert 2K-FA Rel.19_10_15_A/3s"
+    },
+    {
+      "filename": "02_12_20_C_M9XDT_wideband.pk2",
+      "sha256": "295778fef266bf5cedcc21f9fb0ef54b5a687aeda34c38fded3a1d478a219035",
+      "source_class": "modified-candidate",
+      "provenance": "Recovered as m9xdt wideband firmware.pk2"
+    },
+    {
+      "filename": "01_07_21_A.pk3",
+      "sha256": "f1e18c55a46baecc357e0dba3955f426ccc5f9caa38fc49f9a41a04695d1414b",
+      "source_class": "stock-candidate",
+      "provenance": "1.5K Firmware_01_07_21_A.zip"
+    },
+    {
+      "filename": "02_12_20_C.pk2",
+      "sha256": "5904dd070b1ead2928fd25fb3fc850dd007497e998314d05e9eb9c7b1820fd39",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "09_03_21_A.pk2",
+      "sha256": "d9ecdf403cd8c210f35f721639e5bf85a3682cbaa4a5ede66eac7618bb6d6c0a",
+      "source_class": "stock-candidate",
+      "provenance": "09_03_21_A.zip"
+    },
+    {
+      "filename": "09_11_21_B_V3.pk2",
+      "sha256": "d346c94d86a638c0a2a7ed7906d24931a2d2ed5593f7e4e9f8464b3ba630719c",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "13_05_21_A.pk3",
+      "sha256": "5ea71c241461457506d2763ecbe0a33fddcfb8c8fefc25cd109d8fb35642b3b4",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "13_08_20_A.pk1",
+      "sha256": "68ceb5279a5fd545e481035e28a904d088046882a582e12f002b319c01791144",
+      "source_class": "stock-candidate",
+      "provenance": "13_08_20_A_3s.zip and matching direct package"
+    },
+    {
+      "filename": "13_08_20_A_M9XDT_12M_10M_EXPERIMENTAL.pk1",
+      "sha256": "708b3681affbc6e044e92a108e3578c58e63313a860e0ad04421d9c8ddd01e9e",
+      "source_class": "modified-candidate",
+      "provenance": "SPE_Expert_2K-FA_13_08_20_A_12m_10m_Experimental.zip"
+    },
+    {
+      "filename": "13_08_20_D.pk1",
+      "sha256": "cbb5e16d65b6108306813592d7fc02ec6b582a62258ba074927d9efacf5bbf75",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "14_10_15_A_15s.pk2",
+      "sha256": "75d0d71cefc6c276f57a0122f183d7501d200def95370c9872dc5e1cd14ae33f",
+      "source_class": "stock-candidate",
+      "provenance": "14_10_15_A_15s.pk2.zip"
+    },
+    {
+      "filename": "15_04_26_A_V3.pk2",
+      "sha256": "f8a3cb035409a5c74494b91ece8326ead65a630f73dbdcdd19314014d6a95510",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "17_05_11_A.pk1",
+      "sha256": "ad0bf68bb74e1105588b9aba76517e4171505acb86bab9e2ad1aad3cbbb11106",
+      "source_class": "stock-candidate",
+      "provenance": "Firmware_2K_FA_17_05_11_A.zip (duplicate archive matched)"
+    },
+    {
+      "filename": "18_10_21_B_V3.pk3",
+      "sha256": "053e338863692b2213342b7ce2fc0b58abcf9d1b65b8361bdea714983a9092b9",
+      "source_class": "stock-candidate",
+      "provenance": "18_10_21_B_V3.zip"
+    },
+    {
+      "filename": "19_09_23_A_V3.pk2",
+      "sha256": "770352d7fe67dbbcda3085bf7d2f1fb54d4bf7435e57e61d62805e86eb2afa9e",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "21_09_22_A_V3.pk2",
+      "sha256": "ab45e01701b838e6b55f49e5936f30a2bf8ea1c79de97fa7fe8ced42c188ec7d",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "22_10_24_A_V3.pk2",
+      "sha256": "b0047332c6703b9453fde93e3a16a1bfb22922f781e05c70468a33889d378e01",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package and matching June 2025 archive entry"
+    },
+    {
+      "filename": "22_10_24_A_V3_edited.pk2",
+      "sha256": "723921cb9163dc515f1ac2c415d1c7cd0653af4074e2ff8ac8da96f9ac03caf5",
+      "source_class": "modified-candidate",
+      "provenance": "Recovered user-edited direct package"
+    },
+    {
+      "filename": "24_01_24_A_V3.pk3",
+      "sha256": "de674f5a5096b2c9e7bcb6a6b7ab31085c669430ca0dbd9ce4f75016e35ef284",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "26_07_24_A_V3.pk2",
+      "sha256": "f1e9388476d5a38e0ed91fd7fcf0e3c0895b645e61cea5c236f8310586c78a81",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "28_09_21_A_V3.pk3",
+      "sha256": "ad1241e4cfd47e668539b70277d9355dc7ff445f39f5936829296990f081b30e",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package (duplicate copy matched)"
+    },
+    {
+      "filename": "28_09_21_A_V3_M9XDT_edited.pk3",
+      "sha256": "2993a69b3dcf6201a5245832fab2b87c65eed464c6350f45cdda6ea503fe9e86",
+      "source_class": "modified-candidate",
+      "provenance": "Recovered user-edited direct package"
+    },
+    {
+      "filename": "29_07_19_A.pk3",
+      "sha256": "329261b2f1be7882838589b0a13ede6939203460d7002bcde0bb67f90bfc5c18",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "30_09_20_D.pk2",
+      "sha256": "4fbd42a17e29af5cf35b5195983523036e3ddc227f4f0bc62c1adeb3a25dc42e",
+      "source_class": "stock-candidate",
+      "provenance": "Recovered direct package"
+    },
+    {
+      "filename": "31_07_18_C_15s.pk2",
+      "sha256": "e6bd24fdb937108af53ecd7e50a9f2b44626606ef7ffd717a007a21c6200a2dc",
+      "source_class": "stock-candidate",
+      "provenance": "31_07_18_C_15s.zip"
+    }
   ]
 }
