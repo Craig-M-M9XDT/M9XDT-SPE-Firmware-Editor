@@ -102,6 +102,15 @@ def _profile(
 
 
 PROFILES = (
+    _profile("Expert Taurus (PK4)", "02_05_24_A_T", ".pk4", 42, 0x61B8, 12, 0x1DD6C, 28, 155, 0,
+             "7e9c75e4a91d0304b7ff572398100ae39a8776aa4c0369bb9b2fdce9da037cd6",
+             validation="v4.4 preview: owner-supplied reference; seven-block first bank, independent offline table and checksum comparison. No amplifier or RF validation."),
+    _profile("Expert Taurus (PK4)", "28_03_25_A_T", ".pk4", 42, 0x62E4, 12, 0x1E684, 28, 155, 0,
+             "863a9c7756417d982c4beeb3fe5b19f53a75406f94955f1fa911eff874a412eb",
+             validation="v4.4 preview: owner-supplied reference; seven-block first bank, independent offline table and checksum comparison. No amplifier or RF validation."),
+    _profile("Expert Taurus (PK4)", "29_04_25_A_T", ".pk4", 42, 0x62E4, 12, 0x1E5EC, 28, 155, 0,
+             "7ed042a41954eeb3a8a43921adf8a8210384acfb79884e3ae2ab4b9af90831d5",
+             validation="v4.4 preview: owner-supplied reference; seven-block first bank, independent offline table and checksum comparison. No amplifier or RF validation."),
     _profile("Expert 2K-FA", "19_03_13_X2", ".pk1", 30, 0x54D8, 11, 0x1418C, 18, 154, 11,
              "d2ef70c4bcfaac4a1f918e606b29fe3e183b37ba8893f4f8038b98a1cd3bca36", first_bank_blocks=6,
              validation="v4.3 six-block first bank; table comparison and offline save/reopen."),
