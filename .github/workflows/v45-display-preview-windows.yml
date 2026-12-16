@@ -1,0 +1,69 @@
+name: Build v4.5 editor display preview
+on:
+  push:
+    branches: [atu-memory-lab-v4.5]
+    paths:
+      - .github/workflows/v45-display-preview-windows.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Test read-only display and memory previews
+        run: python -m unittest -v test_band_display_preview test_atu_memory_lab
+      - name: Install packager
+        run: python -m pip install pyinstaller==6.11.1
+      - name: Build Windows GUI
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-SPE-Firmware-Editor-v4.5 --add-data "firmware_index.json;." spe_firmware_editor.py
+      - name: Smoke test packaged interface
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist/M9XDT-SPE-Firmware-Editor-v4.5.exe
+          $process = Start-Process -FilePath $exe -ArgumentList '--gui-smoke-test' -PassThru
+          if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'GUI smoke test timed out' }
+          if ($process.ExitCode -ne 0) { throw "GUI smoke test failed: $($process.ExitCode)" }
+          Get-FileHash $exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M9XDT-SPE-Firmware-Editor-v4.5-Windows-x64
+          path: dist/M9XDT-SPE-Firmware-Editor-v4.5.exe
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: M9XDT-SPE-Firmware-Editor-v4.5-Windows-x64
+      - name: Update existing pre-release asset and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          gh release view v4.5 --json isPrerelease --jq '.isPrerelease' | grep -qx true
+          gh release upload v4.5 M9XDT-SPE-Firmware-Editor-v4.5.exe --clobber
+          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/v4.5" -f sha="$BUILD_SHA" -F force=true
+          cat > release-notes.md <<'NOTES'
+          ## v4.5 pre-release — editor display preview
+
+          The portable Windows x64 editor includes a new optional **Band display preview** tab.
+          - Display-only simulation: 26.000 to below 27.900 MHz is labelled 11m; 27.900 to below 30.000 MHz is labelled 10m.
+          - Split checkbox disabled by default.
+          - Existing editing logic unchanged; the new tab neither reads nor modifies firmware or hardware.
+          - 14 offline preview and memory-model tests passed and the packaged interface passed a Windows launch smoke test.
+
+          The preview does **not** alter the physical amplifier LCD, operating ranges, filters or ATU memories. Hardware validation remains outstanding. The executable is unsigned. v4.4 remains unchanged.
+          NOTES
+          gh release edit v4.5 --title 'M9XDT SPE Firmware Editor v4.5 — Display Preview (Pre-release)' --notes-file release-notes.md --prerelease --latest=false
