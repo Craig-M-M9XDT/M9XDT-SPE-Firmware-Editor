@@ -7,9 +7,10 @@ import webbrowser
 
 from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
+from band_display_preview import add_band_preview
 
 
-TITLE = "M9XDT | SPE Firmware Editor v4.3"
+TITLE = "M9XDT | SPE Firmware Editor v4.5 (Pre-release)"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -53,6 +54,7 @@ def app(*, smoke_test=False):
     notebook = ttk.Notebook(root)
     notebook.pack(fill="both", expand=True, padx=12, pady=12)
     add_legacy_tab(notebook, local_only=True)
+    add_band_preview(notebook)
 
     howto = ttk.Frame(notebook, padding=22)
     notebook.add(howto, text="How to use")
