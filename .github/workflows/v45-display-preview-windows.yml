@@ -58,10 +58,10 @@ jobs:
           cat > release-notes.md <<'NOTES'
           ## v4.5 pre-release — editor display preview
 
-          The portable Windows x64 editor includes a new optional **Band display preview** tab.
+          The portable Windows x64 editor includes the optional **Split 10m / 11m (preview only)** selection directly below the existing continuous HF preset on the main editor tab.
           - Display-only simulation: 26.000 to below 27.900 MHz is labelled 11m; 27.900 to below 30.000 MHz is labelled 10m.
           - Split checkbox disabled by default.
-          - Existing editing logic unchanged; the new tab neither reads nor modifies firmware or hardware.
+          - Existing editing logic unchanged; the new selection neither reads nor modifies firmware or hardware.
           - 14 offline preview and memory-model tests passed and the packaged interface passed a Windows launch smoke test.
 
           The preview does **not** alter the physical amplifier LCD, operating ranges, filters or ATU memories. Hardware validation remains outstanding. The executable is unsigned. v4.4 remains unchanged.
