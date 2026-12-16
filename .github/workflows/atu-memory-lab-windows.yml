@@ -1,0 +1,51 @@
+name: Build offline ATU lab for Windows
+on:
+  push:
+    branches: [atu-memory-lab-v4.5]
+    paths:
+      - atu_memory_lab.py
+      - atu_memory_lab_gui.py
+      - test_atu_memory_lab.py
+      - firmware_index.json
+      - .github/workflows/atu-memory-lab-windows.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Run core tests
+        run: python -m unittest -v test_atu_memory_lab
+      - name: Install packager
+        run: python -m pip install pyinstaller==6.11.1
+      - name: Build portable Windows executable
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-ATU-Memory-Lab-v4.5 atu_memory_lab_gui.py
+      - name: Smoke test packaged GUI
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist/M9XDT-ATU-Memory-Lab-v4.5.exe
+          $report = Join-Path (Get-Location) smoke-report.json
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"' + $report + '"')) -PassThru
+          if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'GUI smoke test timed out' }
+          if ($process.ExitCode -ne 0) { throw "GUI smoke test failed: $($process.ExitCode)" }
+          $result = Get-Content $report -Raw | ConvertFrom-Json
+          if (-not $result.gui_created -or -not $result.demo_passed) { throw 'Packaged demo failed' }
+          Get-Content $report
+          Get-FileHash $exe -Algorithm SHA256
+      - name: Upload executable and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: M9XDT-ATU-Memory-Lab-v4.5-Windows-x64
+          path: |
+            dist/M9XDT-ATU-Memory-Lab-v4.5.exe
+            smoke-report.json
+          if-no-files-found: error
