@@ -4,6 +4,8 @@ from pathlib import Path
 import json
 from zipfile import BadZipFile
 
+from band_display_preview import add_band_preview
+
 from firmware_core import (
     BANDS,
     FirmwareImage,
@@ -243,6 +245,7 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None):
     apply_button.pack(fill="x", pady=(0, 5))
     preset_button = ttk.Button(actions, text="Apply continuous HF preset", command=apply_preset, state="disabled")
     preset_button.pack(fill="x", pady=5)
+    add_band_preview(actions).pack(fill="x", pady=(0, 5))
     save_button = ttk.Button(actions, text="Save as new package...", command=save_new, state="disabled")
     save_button.pack(fill="x", pady=5)
     ttk.Button(actions, text="Export diagnostics...", command=export_report).pack(fill="x", pady=5)
