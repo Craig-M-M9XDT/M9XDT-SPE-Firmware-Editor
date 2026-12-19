@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from firmware_core import (FirmwareImage, HF_ORDER, PROFILES, _read_table, _write_table,
+from firmware_core import (FirmwareImage, HF_ORDER, PROFILES, _read_sub, _read_table, _write_table,
                            analyze_bytes, block_offset, catalog_entries, check_package, read_user_package)
 
 
@@ -14,13 +14,112 @@ NEW_2K = {
     "19_10_15_A_3s.pk1": "19_10_15_A/3s",
 }
 
+LATEST_PACKAGES = {
+    "08-06-26-a.pk1": "08_06_26_A",
+    "08-06-26-a-v3.pk2": "08_06_26_A_V3",
+    "08-06-26-a-v3.pk3": "08_06_26_A_V3",
+    "08-06-26-a-t.pk4": "08_06_26_A_T",
+    "08-06-26-a-t.pk5": "08_06_26_A",
+}
+
 
 class EditorImportTests(unittest.TestCase):
     def test_catalogue_needs_no_bundled_firmware(self):
         entries = catalog_entries()
-        self.assertEqual(len(entries), 27)
-        self.assertEqual(len({entry["sha256"] for entry in entries}), 27)
+        self.assertEqual(len(entries), 35)
+        self.assertEqual(len({entry["filename"] for entry in entries}), 35)
+        self.assertEqual(len({entry["sha256"] for entry in entries}), 34)
+        self.assertEqual(len(PROFILES), 31)
         self.assertTrue(set(NEW_2K) <= {entry["filename"] for entry in entries})
+        self.assertTrue(set(LATEST_PACKAGES) <= {entry["filename"] for entry in entries})
+        self.assertTrue({
+            "02_05_24_A_T.pk4",
+            "28_03_25_A_T.pk4",
+            "29_04_25_A_T.pk4",
+        } <= {entry["filename"] for entry in entries})
+
+    def test_taurus_profiles_are_retained(self):
+        profiles = {(profile.extension, profile.release): profile for profile in PROFILES}
+        expected = {
+            (".pk4", "02_05_24_A_T"): ("7e9c75e4a91d0304b7ff572398100ae39a8776aa4c0369bb9b2fdce9da037cd6", 0x61B8, 0x1DD6C),
+            (".pk4", "28_03_25_A_T"): ("863a9c7756417d982c4beeb3fe5b19f53a75406f94955f1fa911eff874a412eb", 0x62E4, 0x1E684),
+            (".pk4", "29_04_25_A_T"): ("7ed042a41954eeb3a8a43921adf8a8210384acfb79884e3ae2ab4b9af90831d5", 0x62E4, 0x1E5EC),
+        }
+        for key, (fingerprint, cat_offset, sub_offset) in expected.items():
+            with self.subTest(profile=key):
+                profile = profiles[key]
+                self.assertEqual(profile.fingerprint, fingerprint)
+                self.assertEqual((profile.cat_offset, profile.sub_offset), (cat_offset, sub_offset))
+
+    def test_latest_profiles_have_explicit_subtable_layouts(self):
+        profiles = {(profile.extension, profile.release): profile for profile in PROFILES}
+        expected = {
+            (".pk1", "08_06_26_A"): (0, 4, 16),
+            (".pk2", "08_06_26_A_V3"): (0, 6, 4),
+            (".pk3", "08_06_26_A_V3"): (0, 6, 4),
+            (".pk4", "08_06_26_A_T"): (0, 6, 4),
+            (".pk5", "08_06_26_A"): (6, 12, 4),
+        }
+        for key, offsets in expected.items():
+            with self.subTest(profile=key):
+                profile = profiles[key]
+                data = bytearray(block_offset(profile.blocks) + 4)
+                base = profile.sub_offset
+                _write_table(data, profile, 2, base + profile.sub_band_offset, 2, 2)
+                _write_table(data, profile, 2, base + 2, 2, 7)
+                _write_table(data, profile, 2, base + profile.sub_filter_offset, 2, 3)
+                for index, value in enumerate((16000, 16099, 15999, 16100)):
+                    _write_table(data, profile, 2, base + profile.sub_value_offset + index * profile.width,
+                                 profile.width, value)
+                row = _read_sub(data, profile)[0]
+                self.assertEqual((profile.sub_band_offset, profile.sub_value_offset, profile.sub_filter_offset), offsets)
+                self.assertEqual((row.band, row.slot, row.filter), (2, 7, 3))
+                self.assertEqual((row.low, row.high, row.hold_low, row.hold_high),
+                                 (16000, 16099, 15999, 16100))
+                if key == (".pk5", "08_06_26_A"):
+                    self.assertTrue(profile.reversed_hold_ranges)
+                    self.assertEqual(profile.allowed_subband_overlaps, ((134, 135),))
+                else:
+                    self.assertFalse(profile.reversed_hold_ranges)
+                    self.assertEqual(profile.allowed_subband_overlaps, ())
+
+    @unittest.skipUnless(os.environ.get("M9XDT_LATEST_FIRMWARE_TEST_DIR"),
+                         "Local owner-supplied packages required")
+    def test_latest_firmware_save_reopen(self):
+        source_dir = Path(os.environ["M9XDT_LATEST_FIRMWARE_TEST_DIR"])
+        catalogue = {entry["filename"]: entry["sha256"] for entry in catalog_entries()}
+        with tempfile.TemporaryDirectory() as directory:
+            for name, release in LATEST_PACKAGES.items():
+                with self.subTest(name=name):
+                    source_path = next(path for path in source_dir.iterdir()
+                                       if path.is_file() and path.name.endswith(name))
+                    original = source_path.read_bytes()
+                    report = analyze_bytes(original, name)
+                    self.assertTrue(report["editing_allowed"], report["diagnostic"])
+                    self.assertEqual(report["sha256"], catalogue[name])
+                    self.assertIn(release, " ".join(report["revision_identifiers"]))
+                    image = FirmwareImage.load_bytes(original, name)
+                    self.assertEqual(image.profile.release, release)
+                    self.assertEqual(image.build(), original)
+                    metadata = [(row.band, row.slot, row.filter) for row in image.sub]
+                    image.continuous_hf()
+                    result = Path(directory) / name
+                    digest = image.save_new(result)
+                    edited = result.read_bytes()
+                    reopened = FirmwareImage.load(result)
+                    self.assertEqual(analyze_bytes(edited, name)["sha256"], digest)
+                    self.assertEqual(reopened.profile, image.profile)
+                    self.assertEqual([(row.band, row.slot, row.filter) for row in reopened.sub], metadata)
+                    ranges = [(reopened.sub_for(band)[0].low, reopened.sub_for(band)[-1].high)
+                              for band in HF_ORDER]
+                    self.assertEqual((ranges[0][0], ranges[-1][1]), (1800, 29999))
+                    self.assertTrue(all(left[1] + 1 == right[0]
+                                        for left, right in zip(ranges, ranges[1:])))
+                    self.assertEqual(ranges[-2][1], 27000)
+                    self.assertTrue(all(check_package(edited)[key] for key in
+                                        ("block_checksums_valid", "package_checksum_valid")))
+                    self.assertNotEqual(edited, original)
+                    self.assertEqual(source_path.read_bytes(), original)
 
     def test_six_block_profiles_account_for_packet_gaps(self):
         profiles = [p for p in PROFILES if p.release in NEW_2K.values()]

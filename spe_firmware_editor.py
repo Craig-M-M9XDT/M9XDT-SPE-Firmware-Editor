@@ -9,7 +9,7 @@ from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
 
 
-TITLE = "M9XDT | SPE Firmware Editor v4.3"
+TITLE = "M9XDT | SPE Firmware Editor v4.5"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"

@@ -55,6 +55,11 @@ class EditingProfile:
     fingerprint: str
     validation: str
     first_bank_blocks: int = 7
+    sub_band_offset: int = 6
+    sub_values_offset: int | None = None
+    sub_filter_offset: int = 4
+    reversed_hold_ranges: bool = False
+    allowed_subband_overlaps: tuple[tuple[int, int], ...] = ()
 
     @property
     def width(self) -> int:
@@ -66,6 +71,10 @@ class EditingProfile:
 
     def table_offset(self, chip: int, address: int) -> int:
         return package_offset(chip, address, self.first_bank_blocks)
+
+    @property
+    def sub_value_offset(self) -> int:
+        return self.sub_values_offset if self.sub_values_offset is not None else 8 + self.width
 
 
 def _profile(
@@ -83,6 +92,11 @@ def _profile(
     validation: str = "Recovered v2.2 profile; independently regression-checked against the recovered package set.",
     *,
     first_bank_blocks: int = 7,
+    sub_band_offset: int = 6,
+    sub_values_offset: int | None = None,
+    sub_filter_offset: int = 4,
+    reversed_hold_ranges: bool = False,
+    allowed_subband_overlaps: tuple[tuple[int, int], ...] = (),
 ) -> EditingProfile:
     return EditingProfile(
         family,
@@ -98,10 +112,24 @@ def _profile(
         fingerprint,
         validation,
         first_bank_blocks,
+        sub_band_offset,
+        sub_values_offset,
+        sub_filter_offset,
+        reversed_hold_ranges,
+        allowed_subband_overlaps,
     )
 
 
 PROFILES = (
+    _profile("Expert Taurus (PK4)", "02_05_24_A_T", ".pk4", 42, 0x61B8, 12, 0x1DD6C, 28, 155, 0,
+             "7e9c75e4a91d0304b7ff572398100ae39a8776aa4c0369bb9b2fdce9da037cd6",
+             validation="v4.4 preview: owner-supplied reference; seven-block first bank, independent offline table and checksum comparison. No amplifier or RF validation."),
+    _profile("Expert Taurus (PK4)", "28_03_25_A_T", ".pk4", 42, 0x62E4, 12, 0x1E684, 28, 155, 0,
+             "863a9c7756417d982c4beeb3fe5b19f53a75406f94955f1fa911eff874a412eb",
+             validation="v4.4 preview: owner-supplied reference; seven-block first bank, independent offline table and checksum comparison. No amplifier or RF validation."),
+    _profile("Expert Taurus (PK4)", "29_04_25_A_T", ".pk4", 42, 0x62E4, 12, 0x1E5EC, 28, 155, 0,
+             "7ed042a41954eeb3a8a43921adf8a8210384acfb79884e3ae2ab4b9af90831d5",
+             validation="v4.4 preview: owner-supplied reference; seven-block first bank, independent offline table and checksum comparison. No amplifier or RF validation."),
     _profile("Expert 2K-FA", "19_03_13_X2", ".pk1", 30, 0x54D8, 11, 0x1418C, 18, 154, 11,
              "d2ef70c4bcfaac4a1f918e606b29fe3e183b37ba8893f4f8038b98a1cd3bca36", first_bank_blocks=6,
              validation="v4.3 six-block first bank; table comparison and offline save/reopen."),
@@ -143,6 +171,87 @@ PROFILES = (
         0,
         "d57a7fc75a52a1162c6d30a52274f93b7d8dc5df1756d3fabfe54e5609267929",
         "v4.2 profile: unique CAT/table scans, neighbouring PK3 layout comparison, revision match, no-change round trip, edited rebuild and checksum regression all passed offline.",
+    ),
+    _profile(
+        "Expert 2K-FA",
+        "08_06_26_A",
+        ".pk1",
+        36,
+        22792,
+        11,
+        100202,
+        18,
+        154,
+        11,
+        "4eeec97bd219315d9afa64ebc0b196b8dd1c729a88f6b3c91a066a7527a5008e",
+        "v4.4 profile: package checksums, CAT/sub-band mappings, normalized fingerprint and offline edit/reopen passed.",
+        sub_band_offset=0,
+        sub_values_offset=4,
+        sub_filter_offset=16,
+    ),
+    _profile(
+        "Expert 1.3K-FA",
+        "08_06_26_A_V3",
+        ".pk2",
+        42,
+        25436,
+        12,
+        123150,
+        28,
+        155,
+        0,
+        "16021a09612b247c67f553e0db284018c61e297bb40e27dae7906765d086c997",
+        "v4.4 profile: package checksums, revised sub-band mapping, normalized fingerprint and offline edit/reopen passed.",
+        sub_band_offset=0,
+        sub_values_offset=6,
+    ),
+    _profile(
+        "Expert 1.5K-FA",
+        "08_06_26_A_V3",
+        ".pk3",
+        42,
+        25436,
+        12,
+        123150,
+        28,
+        155,
+        0,
+        "16021a09612b247c67f553e0db284018c61e297bb40e27dae7906765d086c997",
+        "v4.4 profile: package checksums, revised sub-band mapping, normalized fingerprint and offline edit/reopen passed.",
+        sub_band_offset=0,
+        sub_values_offset=6,
+    ),
+    _profile(
+        "SPE PK4 package",
+        "08_06_26_A_T",
+        ".pk4",
+        43,
+        25452,
+        12,
+        125270,
+        28,
+        155,
+        0,
+        "29f7c9b120707ac4a112b58dc7ad002f27b6a442a3cf5db587ccff8d5aec7deb",
+        "v4.4 profile: package checksums, revised sub-band mapping, normalized fingerprint and offline edit/reopen passed.",
+        sub_band_offset=0,
+        sub_values_offset=6,
+    ),
+    _profile(
+        "SPE PK5 package",
+        "08_06_26_A",
+        ".pk5",
+        43,
+        25452,
+        12,
+        124892,
+        28,
+        155,
+        0,
+        "efa93ef1c7e41f67623c4607c1317c37ad69bd4886a3de380e6ac4c24c7a7efc",
+        "v4.4 profile: package checksums, CAT/sub-band mappings, normalized fingerprint and offline edit/reopen passed.",
+        reversed_hold_ranges=True,
+        allowed_subband_overlaps=((134, 135),),
     ),
 )
 
@@ -245,10 +354,15 @@ def check_package(data: bytes) -> dict:
 
 def revision_identifiers(data: bytes) -> list[str]:
     found = []
-    for match in re.finditer(rb"Rel\.[ -~]{1,40}", data):
-        value = match.group().decode("ascii", "replace").strip()
-        if value not in found:
-            found.append(value)
+    patterns = (
+        rb"Rel\.[ -~]{1,40}",
+        rb"\b\d{2}_\d{2}_\d{2}_[A-Z](?:_[A-Z0-9]+)*(?:/[A-Za-z0-9]+)?\b",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, data):
+            value = match.group().decode("ascii", "replace").strip()
+            if value not in found:
+                found.append(value)
     return found
 
 
@@ -274,13 +388,13 @@ def _read_sub(data: bytes | bytearray, profile: EditingProfile) -> list[Frequenc
     width = profile.width
     for index in range(profile.active_rows):
         base = profile.sub_offset + index * profile.row_size
-        values = base + 8 + width
+        values = base + profile.sub_value_offset
         rows.append(
             FrequencyRow(
                 offset=values,
-                band=_read_table(data, profile, 2, base + 6, 2),
+                band=_read_table(data, profile, 2, base + profile.sub_band_offset, 2),
                 slot=_read_table(data, profile, 2, base + 2, 2),
-                filter=_read_table(data, profile, 2, base + 4, 2),
+                filter=_read_table(data, profile, 2, base + profile.sub_filter_offset, 2),
                 low=_read_table(data, profile, 2, values, width),
                 high=_read_table(data, profile, 2, values + width, width),
                 hold_low=_read_table(data, profile, 2, values + width * 2, width),
@@ -500,13 +614,23 @@ class FirmwareImage:
                 if 0 <= right.band <= 10 and left.band != right.band:
                     if max(left.low, right.low) <= min(left.high, right.high):
                         raise ValueError(f"CAT ranges overlap for {BANDS[left.band]} and {BANDS[right.band]}.")
-        active = [row for row in self.sub if 0 <= row.band <= 10]
-        for index, row in enumerate(active):
+        active = [(index, row) for index, row in enumerate(self.sub) if 0 <= row.band <= 10]
+        for index, row in active:
             self._check_range(row.low, row.high, f"Sub-band {index}")
-            self._check_range(row.hold_low, row.hold_high, f"Hold range {index}")
-        for left, right in zip(active, active[1:]):
-            if left.high >= right.low:
-                raise ValueError("Operating sub-bands overlap or are out of sequence.")
+            hold_low, hold_high = row.hold_low, row.hold_high
+            if self.profile.reversed_hold_ranges and hold_low > hold_high:
+                hold_low, hold_high = hold_high, hold_low
+            self._check_range(hold_low, hold_high, f"Hold range {index}")
+        for band in {row.band for _, row in active}:
+            band_rows = [(index, row) for index, row in active if row.band == band]
+            for (_, left), (_, right) in zip(band_rows, band_rows[1:]):
+                if left.low >= right.low:
+                    raise ValueError(f"{BANDS[band]} operating sub-bands are out of sequence.")
+        permitted = {tuple(sorted(pair)) for pair in self.profile.allowed_subband_overlaps}
+        by_frequency = sorted(active, key=lambda item: item[1].low)
+        for (left_index, left), (right_index, right) in zip(by_frequency, by_frequency[1:]):
+            if left.high >= right.low and tuple(sorted((left_index, right_index))) not in permitted:
+                raise ValueError("Operating sub-bands overlap.")
 
     def build(self) -> bytes:
         self.validate()
