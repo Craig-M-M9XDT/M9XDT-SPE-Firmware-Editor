@@ -1,6 +1,6 @@
-# M9XDT SPE Firmware Editor v4.5
+# M9XDT SPE Firmware Editor v4.6 Pre-release
 
-Download the v4.5 Windows ZIP, extract it and run M9XDT_SPE_Firmware_Editor.exe from the Windows_App folder. Keep the app folder together.
+Download the v4.6 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.exe. The latest stable version remains v4.5.
 
 Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
@@ -19,3 +19,21 @@ Run Build_Editor_Windows.cmd from this repository with 64-bit Python 3.10–3.13
 The [licence notice](LICENSE) covers the original application. The Windows distribution includes third-party notices. This project is independent of SPE.
 
 If the editor is useful to you, you can [donate to Craig via PayPal](https://paypal.me/CraigM9XDT).
+
+## Live amplifier preview for v4.6
+
+Run Build_Editor_Windows.cmd or install pyserial 3.5 and launch spe_firmware_editor.py.
+Select **Live amplifier**, choose the amplifier's serial port and click **Connect**.
+Use one remote application at a time. The monitor requests status only (115200, 8N1).
+It clears readings on missing or invalid replies. Temperature follows the amplifier's unit.
+The warning and alarm codes are shown in that order, with N meaning none.
+See [SPE's programmer guide](https://www.spetlc.com/images/download/SPE_Application_Programmers_Guide.pdf), pages 8–11.
+The monitor recognises 13K, 15K and 20K. Taurus live status is unverified.
+
+Open the matching package in **Firmware editor** to populate the segment list.
+Enter whole kHz or enable **Follow local rigctld** for the radio's current VFO
+(Hamlib, 127.0.0.1 port 4532, get frequency only). Split or a different radio
+may give a different frequency from the amplifier. The band ID is the raw SPE code.
+The highlight uses the editor table, including applied edits, independently of
+the live band. It does not confirm installed firmware, ATU contents, filter relays
+or the transmit frequency. All-zero filter columns are marked unconfirmed.
