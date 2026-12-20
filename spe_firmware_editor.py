@@ -10,7 +10,7 @@ from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
 
 
-TITLE = "M9XDT | SPE Firmware Editor v4.6 Pre-release"
+TITLE = "M9XDT | SPE Firmware Editor v4.6.1 Pre-release"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -32,8 +32,8 @@ GUIDE = (
 def app(*, smoke_test=False):
     root = tk.Tk()
     root.title(TITLE)
-    root.geometry("1040x780")
-    root.minsize(800, 710)
+    root.geometry(f"{min(1160, root.winfo_screenwidth()-60)}x{min(830, root.winfo_screenheight()-90)}")
+    root.minsize(min(960, root.winfo_screenwidth()-60), min(680, root.winfo_screenheight()-90))
     root.configure(bg="#0F0F1A")
     style = ttk.Style(root)
     style.theme_use("clam")
@@ -50,6 +50,7 @@ def app(*, smoke_test=False):
     style.map("TNotebook.Tab", background=[("selected", "#304050")])
     style.configure("TEntry", foreground="#0F0F1A", fieldbackground="#eef4fa")
 
+    style.configure("Meter.TLabel", padding=(3, 1))
     style.configure("Face.TFrame", background="#1A2A3A")
     style.configure("Meter.TLabel", background="#1A2A3A", foreground="#8EA8C0", font=("Segoe UI", 9))
     style.configure("Value.TLabel", background="#1A2A3A", foreground="#00B4D8", font=("Consolas", 13, "bold"))

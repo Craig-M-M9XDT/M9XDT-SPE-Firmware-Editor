@@ -2,7 +2,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from live_amp import REQUEST, HEADER, read_status, parse_status, matches, segment_rows, rig_frequency
+from live_amp import matches, segment_rows, rig_frequency
+from amp_connection import REQUEST, HEADER, read_status, parse_status
 
 EXAMPLE = b",20K,S,R,x,1,00,1a,0r,L,0000, 0.00, 0.00, 0.0, 0.0, 33,  0,  0,N,N,"
 
@@ -32,6 +33,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_fragments(self):
         port = Mock()
+        port.write.side_effect = len
         pkt = frame(EXAMPLE)
         port.read.side_effect = [b"noise"+pkt[:1], pkt[1:20], pkt[20:]]
         self.assertEqual(read_status(port)[0], "2K-FA")

@@ -1,6 +1,7 @@
 """Native Tk Legacy Editor tab backed by the guarded firmware core."""
 
 from pathlib import Path
+from band_order import DISPLAY_BAND_IDS
 import json
 from zipfile import BadZipFile
 
@@ -60,17 +61,17 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
     headings = ("Band", "CAT lower", "CAT upper", "Operating lower", "Operating upper")
     for column, heading in enumerate(headings):
         ttk.Label(fields, text=heading).grid(row=0, column=column, sticky="w", padx=4)
-    variables = []
+    variables = {}
     widgets = []
-    for band, name in enumerate(BANDS[:11]):
-        ttk.Label(fields, text=name).grid(row=band + 1, column=0, sticky="w", padx=4, pady=1)
+    for display_row, band in enumerate(DISPLAY_BAND_IDS, 1):
+        ttk.Label(fields, text=BANDS[band]).grid(row=display_row, column=0, sticky="w", padx=4, pady=1)
         row_vars = [tk.StringVar() for _ in range(4)]
         row_widgets = []
         for column, variable in enumerate(row_vars, 1):
             widget = ttk.Entry(fields, textvariable=variable, width=12, state="disabled")
-            widget.grid(row=band + 1, column=column, sticky="ew", padx=4, pady=1)
+            widget.grid(row=display_row, column=column, sticky="ew", padx=4, pady=1)
             row_widgets.append(widget)
-        variables.append(row_vars)
+        variables[band] = row_vars
         widgets.extend(row_widgets)
     for column in range(1, 5):
         fields.columnconfigure(column, weight=1)
@@ -115,7 +116,7 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
         image = current["image"]
         if on_image:
             on_image(image)
-        for band, row_vars in enumerate(variables):
+        for band, row_vars in sorted(variables.items()):
             cats = image.cat_for(band) if image else []
             subs = image.sub_for(band) if image else []
             values = (
@@ -175,7 +176,7 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
         if original is None:
             raise ValueError("No verified editing profile is loaded.")
         candidate = FirmwareImage.load_bytes(original.source, original.filename)
-        for band, row_vars in enumerate(variables):
+        for band, row_vars in sorted(variables.items()):
             if not candidate.cat_for(band) or not candidate.sub_for(band):
                 continue
             try:

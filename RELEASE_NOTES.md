@@ -1,9 +1,15 @@
-# M9XDT SPE Firmware Editor v4.6 Pre-release
+# M9XDT SPE Firmware Editor v4.6.1 Pre-release
 
-This experimental Windows x64 build adds a Live amplifier tab, FCC colours, serial status monitoring and a frequency segment table. The original v4.5 remains the stable release.
+- Direct USB / serial connection and native SPE LAN-UNIT TCP connection.
+- Documented front-panel controls with state validation and acknowledgments.
+- Standby/operate, input, antenna, power level, display and backlight.
+- LAN web panel access through the official unit's browser interface.
+- Frequency-ordered band lists, including 60 m between 80 m and 40 m.
+- Band filtering, CSV segment export and improved connection status.
+- FCC dark colours and resizable display.
 
-Extract the ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.exe. The executable is unsigned. No firmware files are included.
+Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.1.exe. The executable is unsigned. No firmware files are included. v4.5 remains stable, and the original v4.6 preview remains available.
 
-Open a matching firmware package to view ATU slots and filter IDs. Enter whole kHz or follow a local rigctld radio on port 4532. Slot and filter IDs come from the editor table. They do not confirm physical relay positions or installed tuning values. All-zero filter columns are marked unconfirmed.
+The LAN-UNIT serial bridge uses TCP 7388 on a trusted LAN or VPN. The unit needs compatible SPE firmware and cannot power on an unpowered amplifier. Use the official web panel after disconnecting this application for advanced controls.
 
-Live status is experimental. Physical amplifier testing is outstanding and Taurus live status is unverified. No tuning or firmware transfer commands are sent.
+No RF keying or firmware transfer commands are sent. Physical amplifier and LAN-UNIT testing remain outstanding, including Taurus status compatibility.

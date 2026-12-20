@@ -1,4 +1,4 @@
-name: Build v4.6 live monitor pre-release
+name: Build v4.6.1 live monitor pre-release
 on:
   push:
     branches: [v4.6-live-monitor]
@@ -16,23 +16,23 @@ jobs:
           python-version: '3.12'
           architecture: x64
       - name: Test monitor and editor
-        run: python -m unittest -v test_live_amp test_editor_import
+        run: python -m unittest -v test_live_amp test_amp_connection test_gui_monitor test_editor_import
       - name: Install packager
         run: python -m pip install pyinstaller==6.11.1 pyserial==3.5
       - name: Build Windows GUI
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-SPE-Firmware-Editor-v4.6 --add-data "firmware_index.json;." spe_firmware_editor.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-SPE-Firmware-Editor-v4.6.1 --add-data "firmware_index.json;." spe_firmware_editor.py
       - name: Smoke test packaged interface
         shell: pwsh
         run: |
-          $exe = Resolve-Path dist/M9XDT-SPE-Firmware-Editor-v4.6.exe
+          $exe = Resolve-Path dist/M9XDT-SPE-Firmware-Editor-v4.6.1.exe
           $process = Start-Process -FilePath $exe -ArgumentList '--gui-smoke-test' -PassThru
           if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'GUI smoke test timed out' }
           if ($process.ExitCode -ne 0) { throw "GUI smoke test failed: $($process.ExitCode)" }
           Get-FileHash $exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: M9XDT-SPE-Firmware-Editor-v4.6-Windows-x64
-          path: dist/M9XDT-SPE-Firmware-Editor-v4.6.exe
+          name: M9XDT-SPE-Firmware-Editor-v4.6.1-Windows-x64
+          path: dist/M9XDT-SPE-Firmware-Editor-v4.6.1.exe
           if-no-files-found: error
   prerelease:
     needs: build
@@ -45,14 +45,14 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: M9XDT-SPE-Firmware-Editor-v4.6-Windows-x64
+          name: M9XDT-SPE-Firmware-Editor-v4.6.1-Windows-x64
           path: dist
-      - name: Create v4.6 pre-release only
+      - name: Create v4.6.1 pre-release only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          zip -j M9XDT-SPE-Firmware-Editor-v4.6-Windows-x64.zip dist/M9XDT-SPE-Firmware-Editor-v4.6.exe README.md RELEASE_NOTES.md LICENSE
-          gh release create v4.6 M9XDT-SPE-Firmware-Editor-v4.6-Windows-x64.zip \
+          zip -j M9XDT-SPE-Firmware-Editor-v4.6.1-Windows-x64.zip dist/M9XDT-SPE-Firmware-Editor-v4.6.1.exe README.md RELEASE_NOTES.md LICENSE
+          gh release create v4.6.1 M9XDT-SPE-Firmware-Editor-v4.6.1-Windows-x64.zip \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "M9XDT SPE Firmware Editor v4.6 Pre-release" --notes-file RELEASE_NOTES.md
+            --title "M9XDT SPE Firmware Editor v4.6.1 Pre-release" --notes-file RELEASE_NOTES.md

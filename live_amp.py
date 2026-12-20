@@ -1,53 +1,17 @@
-"""Read-only SPE monitor and independent, local firmware segment lookup."""
+"""SPE monitor, documented front-panel controls and local segment lookup."""
 import queue
 import socket
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox, filedialog
+import csv
+import webbrowser
 
 from firmware_core import BANDS
-
-REQUEST = bytes.fromhex("55 55 55 01 90 90")
-HEADER = bytes.fromhex("AA AA AA 43")
-MODELS = {"13K": "1.3K-FA", "15K": "1.5K-FA", "20K": "2K-FA"}
-ATU = {"a": "Enabled", "b": "Bypass", "t": "Tunable"}
-EMPTY = "—"
-
-
-def parse_status(packet):
-    # SPE Application Programmer's Guide, pp. 8-9
-    if len(packet) != 75 or not packet.startswith(HEADER) or packet[-2:] != b"\r\n":
-        raise ValueError("Invalid status frame")
-    payload = packet[4:71]
-    if sum(payload) != int.from_bytes(packet[71:73], "little"):
-        raise ValueError("Status checksum failed")
-    parts = payload.decode("ascii").split(",")
-    if len(parts) != 21 or parts[0] or parts[-1]:
-        raise ValueError("Invalid status fields")
-    f = [v.strip() for v in parts[1:-1]]
-    if (f[0] not in MODELS or f[1] not in ("S", "O") or f[2] not in ("R", "T")
-            or len(f[6]) != 2 or not f[5].isdigit() or not f[6][0].isdigit()
-            or not f[17] or not f[18]):
-        raise ValueError("Unrecognised amplifier status")
-    return (MODELS[f[0]], "Operate" if f[1] == "O" else "Standby",
-            f[2]+"X", f[5], f[9].lstrip("0") or "0", f[8], f[4],
-            f[6][0], f[3] if f[3] != "x" else EMPTY, ATU.get(f[6][1], EMPTY),
-            f[10], f[11], f[12], f[13], f[14], f[17]+" / "+f[18])
-
-
-def read_status(port):
-    port.reset_input_buffer()
-    port.write(REQUEST)
-    data = bytearray()
-    deadline = time.monotonic() + .42
-    while time.monotonic() < deadline:
-        data.extend(port.read(75))
-        start = data.find(HEADER)
-        if start >= 0 and len(data) >= start+75:
-            return parse_status(data[start:start+75])
-    raise ValueError("No complete status frame")
-
+from band_order import DISPLAY_BAND_IDS, segment_key
+from amp_connection import (EMPTY, Endpoint, lan_address,
+                            open_endpoint, read_status, perform_control, control_allowed)
 
 def rig_frequency():
     with socket.create_connection(("127.0.0.1", 4532), timeout=.4) as conn:
@@ -59,26 +23,40 @@ def rig_frequency():
         return int(line) // 1000
 
 
-def poll(stop, events, device):
+def poll(stop, events, endpoint, controls):
     port = None
     try:
-        if device:
-            import serial
-            port = serial.Serial(baudrate=115200, timeout=.08, write_timeout=.3)
-            port.dtr = port.rts = False
-            port.port = device
-            port.open()
+        if endpoint:
+            port = open_endpoint(endpoint)
         while not stop.is_set():
-            try:
-                value = read_status(port) if device else rig_frequency()
-                events.put((time.monotonic(), value, ""))
-            except (ValueError, OSError) as exc:
-                events.put((time.monotonic(), None, str(exc)))
-                if device and isinstance(exc, OSError):
-                    return
-            stop.wait(.5)
+            if endpoint:
+                command = None
+                try:
+                    command = controls.get_nowait()
+                except queue.Empty:
+                    pass
+                if command:
+                    action, expires = command
+                    try:
+                        value, note = perform_control(port, action, stop, expires)
+                    except (ValueError, OSError) as exc:
+                        # The key may have reached the amplifier. Never resend.
+                        events.put((time.monotonic(), None,
+                                    "Command outcome uncertain: " + str(exc), True))
+                        return
+                    events.put((time.monotonic(), value, note, True))
+                else:
+                    value = read_status(port)
+                    events.put((time.monotonic(), value, "", False))
+            else:
+                try:
+                    value = rig_frequency()
+                    events.put((time.monotonic(), value, "", False))
+                except (ValueError, OSError) as exc:
+                    events.put((time.monotonic(), None, str(exc), False))
+            stop.wait(.4)
     except (ImportError, OSError, ValueError) as exc:
-        events.put((time.monotonic(), None, str(exc)))
+        events.put((time.monotonic(), None, str(exc), False))
     finally:
         if port:
             port.close()
@@ -90,7 +68,7 @@ def segment_rows(image):
     unknown = all(row.filter == 0 for row in image.sub)
     return [(BANDS[r.band] if 0 <= r.band < len(BANDS) else str(r.band),
              r.low, r.high, r.slot, "0 (unconfirmed)" if unknown else r.filter)
-            for r in image.sub]
+            for r in sorted(image.sub, key=segment_key)]
 
 
 def matches(rows, khz):
@@ -105,22 +83,36 @@ class Monitor:
         self.rows = []
         self.model = self.family = ""
         self.last_match = None
+        self.retired = []
+        self.endpoint = None
+        self.latest = None
+        self.pending = False
+        self.controls = {}
         bar = ttk.Frame(panel)
-        bar.pack(fill="x", pady=(0, 10))
+        bar.pack(fill="x", pady=(0, 4))
+        self.transport = ttk.Combobox(bar, values=("USB / serial", "SPE LAN-UNIT"),
+                                      state="readonly", width=15)
+        self.transport.set("USB / serial")
+        self.transport.pack(side="left", padx=(0, 6))
+        self.transport.bind("<<ComboboxSelected>>", self.transport_changed)
         self.port = ttk.Combobox(bar, width=10, postcommand=self.scan)
         self.port.pack(side="left")
         self.scan()
+        self.address = ttk.Entry(bar, width=18)
         self.connect = ttk.Button(bar, text="Connect", style="Accent.TButton",
                                   command=self.toggle_port)
         self.connect.pack(side="left", padx=8)
-        self.status = ttk.Label(bar, text="Offline   /   USB or RS-232   •   115200 8N1")
-        self.status.pack(side="left", fill="x", expand=True)
+        self.browser = ttk.Button(bar, text="LAN web panel", command=self.open_web)
+        self.browser.pack(side="right")
+        self.browser.state(["disabled"])
+        self.status = ttk.Label(panel, text="Offline • USB / serial or SPE LAN-UNIT (TCP 7388)")
+        self.status.pack(fill="x", pady=(0, 8))
         face = ttk.Frame(panel, style="Face.TFrame", padding=6)
         face.pack(fill="x")
         self.values = []
         for i, title in enumerate(("EXPERT", "MODE", "RX / TX", "BAND ID", "OUT W", "LEVEL",
                                    "INPUT", "TX ANT", "BANK", "ATU", "ATU SWR", "ANT SWR",
-                                   "PA V", "PA A", "TEMP °", "WARN / ALARM")):
+                                   "PA V", "PA A", "TEMP", "WARN / ALARM")):
             col, row = i % 8, i // 8
             face.columnconfigure(col, weight=1, uniform="readout")
             ttk.Label(face, text=title, anchor="center", style="Meter.TLabel").grid(
@@ -128,6 +120,20 @@ class Monitor:
             value = ttk.Label(face, text=EMPTY, width=1, anchor="center", style="Value.TLabel")
             value.grid(row=row*2+1, column=col, sticky="ew", pady=(0, 5))
             self.values.append(value)
+        commands = ttk.Frame(panel)
+        commands.pack(fill="x", pady=(7, 3))
+        for index, (action, label) in enumerate((("standby", "Standby"), ("operate", "Operate"),
+                              ("input", "Input"), ("antenna", "Antenna"),
+                              ("power", "Power level"), ("display", "Display"),
+                              ("light_on", "Light on"), ("light_off", "Light off"))):
+            button = ttk.Button(commands, text=label, width=8,
+                                command=lambda a=action: self.request_control(a))
+            commands.columnconfigure(index, weight=1)
+            button.grid(row=0, column=index, sticky="ew", padx=2)
+            button.state(["disabled"])
+            self.controls[action] = button
+        self.control_note = ttk.Label(panel, text="Connect for controls • input, antenna and power level require standby.")
+        self.control_note.pack(fill="x", pady=(0, 3))
         self.package = ttk.Label(panel, style="Guide.TLabel")
         self.package.pack(anchor="w", pady=(12, 5))
         tools = ttk.Frame(panel)
@@ -141,6 +147,12 @@ class Monitor:
                         command=self.toggle_radio).pack(side="left")
         self.radio = ttk.Label(tools, text="Manual lookup")
         self.radio.pack(side="left", padx=10, fill="x", expand=True)
+        self.band_filter = ttk.Combobox(tools, state="readonly", width=10,
+                                      values=("All bands", *(BANDS[i] for i in DISPLAY_BAND_IDS), "Additional"))
+        self.band_filter.set("All bands")
+        ttk.Button(tools, text="Export CSV", command=self.export_segments).pack(side="right", padx=(6, 0))
+        self.band_filter.pack(side="right")
+        self.band_filter.bind("<<ComboboxSelected>>", self.filter_rows)
         self.summary = ttk.Label(panel, style="Banner.TLabel")
         self.summary.pack(fill="x", pady=7)
         frame = ttk.Frame(panel)
@@ -149,7 +161,7 @@ class Monitor:
         self.grid = ttk.Treeview(frame, columns=cols, show="headings", selectmode="none", height=7)
         for col in cols:
             self.grid.heading(col, text=col)
-            self.grid.column(col, width=140 if col == cols[-1] else 100, anchor="center")
+            self.grid.column(col, width=140 if col == cols[-1] else 95, anchor="center")
         self.grid.tag_configure("odd", background="#203040")
         self.grid.tag_configure("match", background="#00B4D8", foreground="#0F0F1A")
         scroll = ttk.Scrollbar(frame, command=self.grid.yview)
@@ -161,7 +173,7 @@ class Monitor:
         self.freq.trace_add("write", self.lookup)
         self.set_image(None)
         panel.bind("<Destroy>", self.shutdown)
-        panel.after(100, self.tick)
+        self.timer = panel.after(100, self.tick)
 
     def scan(self):
         try:
@@ -174,15 +186,44 @@ class Monitor:
             self.port.set(ports[0])
 
     def set_image(self, image):
+        for i in range(len(self.rows)):
+            self.grid.delete(str(i))
         self.rows = segment_rows(image)
         self.family = image.profile.family if image else ""
         self.package.configure(text=(f"{image.profile.label}   /   {len(self.rows)} segments"
                                      if image else "Open a verified package in Firmware editor to see segments"))
-        self.grid.delete(*self.grid.get_children())
         self.last_match = None
         for i, row in enumerate(self.rows):
             self.grid.insert("", "end", iid=str(i), values=row, tags=self.stripe(i))
+        self.filter_rows()
+
+    def filter_rows(self, *_):
+        # Keep original row IDs so lookup remains correct when filtered.
+        selected = self.band_filter.get()
+        for i, row in enumerate(self.rows):
+            if selected == "All bands" or selected == row[0]:
+                self.grid.move(str(i), "", "end")
+            else:
+                self.grid.detach(str(i))
         self.lookup()
+        if self.last_match and str(self.last_match[0]) in self.grid.get_children():
+            self.grid.see(str(self.last_match[0]))
+
+    def export_segments(self):
+        if not self.rows:
+            messagebox.showinfo("Export segments", "Open a package first.", parent=self.panel)
+            return
+        filename = filedialog.asksaveasfilename(parent=self.panel, defaultextension=".csv",
+                   filetypes=[("CSV spreadsheet", "*.csv")], initialfile="SPE_segments.csv")
+        if not filename:
+            return
+        try:
+            with open(filename, "w", newline="", encoding="utf-8-sig") as output:
+                writer = csv.writer(output)
+                writer.writerow(("Band", "Start kHz", "End kHz", "ATU slot", "Filter ID"))
+                writer.writerows(self.rows)
+        except OSError as exc:
+            messagebox.showerror("Export failed", str(exc), parent=self.panel)
 
     @staticmethod
     def stripe(i):
@@ -212,37 +253,123 @@ class Monitor:
                 self.grid.item(str(i), tags=self.stripe(i))
             for i in hits:
                 self.grid.item(str(i), tags=("match",))
-            if hits:
-                self.grid.see(str(hits[0]))
             self.last_match = hits
+            if hits and str(hits[0]) in self.grid.get_children():
+                self.grid.see(str(hits[0]))
 
-    def toggle(self, key, device=None):
-        if key in self.feeds:
-            self.feeds.pop(key)[0].set()
-            return False
-        stop, events = threading.Event(), queue.SimpleQueue()
-        self.feeds[key] = [stop, events, time.monotonic()]
-        threading.Thread(target=poll, args=(stop, events, device), daemon=True).start()
-        return True
+    def transport_changed(self, *_):
+        if self.transport.get() == "SPE LAN-UNIT":
+            self.port.pack_forget()
+            self.address.pack(side="left", before=self.connect)
+            self.browser.state(["!disabled"])
+        else:
+            self.address.pack_forget()
+            self.port.pack(side="left", before=self.connect)
+            self.browser.state(["disabled"])
+
+    def open_web(self):
+        if "amp" in self.feeds or self.retired:
+            messagebox.showinfo("LAN web panel", "Disconnect the monitor before using the SPE web panel.", parent=self.panel)
+            return
+        try:
+            address = lan_address(self.address.get())
+        except ValueError as exc:
+            messagebox.showerror("LAN address", str(exc), parent=self.panel)
+            return
+        webbrowser.open(f"http://{address}/")
+
+    def start_feed(self, key, endpoint=None):
+        stop, events, commands = threading.Event(), queue.SimpleQueue(), queue.Queue(maxsize=1)
+        worker = threading.Thread(target=poll, args=(stop, events, endpoint, commands), daemon=True)
+        self.feeds[key] = {"stop": stop, "events": events, "commands": commands,
+                           "stamp": time.monotonic(), "thread": worker}
+        worker.start()
+
+    def stop_feed(self, key):
+        feed = self.feeds.pop(key, None)
+        if feed:
+            feed["stop"].set()
+            if key == "amp":
+                self.retired.append(feed["thread"])
+
+    def disconnected(self, message):
+        self.stop_feed("amp")
+        self.endpoint = None
+        self.pending = False
+        self.transport.configure(state="readonly")
+        self.port.configure(state="normal")
+        self.address.configure(state="normal")
+        self.connect.configure(text="Connect")
+        self.browser.state(["!disabled"] if self.transport.get() == "SPE LAN-UNIT" else ["disabled"])
+        self.display(None, message)
+        self.control_note.configure(text="Controls disabled • reconnect to obtain fresh status.")
 
     def toggle_port(self):
-        device = self.port.get().strip()
-        if not device:
-            self.status.configure(text="Select a serial port first")
+        if "amp" in self.feeds:
+            self.disconnected("Offline")
             return
-        active = self.toggle("amp", device)
-        self.connect.configure(text="Disconnect" if active else "Connect")
-        self.port.configure(state="disabled" if active else "normal")
-        self.display(None, "Connecting…" if active else "Offline")
+        if self.retired:
+            self.status.configure(text="Waiting for the previous connection to close…")
+            return
+        try:
+            if self.transport.get() == "SPE LAN-UNIT":
+                endpoint = Endpoint("LAN", lan_address(self.address.get()))
+            else:
+                device = self.port.get().strip()
+                if not device:
+                    raise ValueError("Select a USB / serial port first")
+                endpoint = Endpoint("USB", device)
+        except ValueError as exc:
+            self.status.configure(text=str(exc))
+            return
+        self.endpoint = endpoint
+        self.start_feed("amp", endpoint)
+        self.connect.configure(text="Disconnect")
+        self.transport.configure(state="disabled")
+        self.port.configure(state="disabled")
+        self.address.configure(state="disabled")
+        self.browser.state(["disabled"])
+        self.display(None, f"Connecting • {endpoint.label}")
+        self.control_note.configure(text="Connecting… controls disabled")
 
     def toggle_radio(self):
-        active = self.toggle("radio")
-        self.entry.configure(state="readonly" if active else "normal")
+        if self.follow.get():
+            self.start_feed("radio")
+        else:
+            self.stop_feed("radio")
+        self.entry.configure(state="readonly" if self.follow.get() else "normal")
         self.freq.set("")
-        self.radio.configure(text="Connecting…" if active else "Manual lookup")
+        self.radio.configure(text="Connecting…" if self.follow.get() else "Manual lookup")
+
+    def refresh_controls(self):
+        for action, button in self.controls.items():
+            enabled = ("amp" in self.feeds and not self.pending
+                       and control_allowed(action, self.latest))
+            button.state(["!disabled"] if enabled else ["disabled"])
+
+    def request_control(self, action):
+        if self.pending or not control_allowed(action, self.latest) or "amp" not in self.feeds:
+            return
+        session = self.feeds["amp"]
+        if action == "operate" and not messagebox.askyesno("Enter operate mode",
+                "Confirm the connected amplifier, antenna and radio are ready. This enables amplification when the radio transmits.",
+                parent=self.panel):
+            return
+        # The dialog runs Tk events. Recheck the session and recent state.
+        if self.pending or self.feeds.get("amp") is not session or not control_allowed(action, self.latest):
+            return
+        try:
+            self.feeds["amp"]["commands"].put_nowait((action, time.monotonic()+2.0))
+        except queue.Full:
+            return
+        self.pending = True
+        self.control_note.configure(text="Waiting for acknowledgment…")
+        self.refresh_controls()
 
     def display(self, data, error):
-        self.status.configure(text=error or "Live   /   SPE status only")
+        self.latest = data
+        self.status.configure(text=error or (f"Live • {self.endpoint.label}" if self.endpoint else "Offline"))
+        self.refresh_controls()
         self.model = data[0] if data else ""
         for i, label in enumerate(self.values):
             val = data[i] if data else EMPTY
@@ -255,27 +382,45 @@ class Monitor:
         self.lookup()
 
     def tick(self):
-        for key, feed in self.feeds.items():
-            _, events, stamp = feed
+        self.retired = [worker for worker in self.retired if worker.is_alive()]
+        for key, feed in list(self.feeds.items()):
             result = None
-            while not events.empty():
-                result = events.get()
+            while not feed["events"].empty():
+                result = feed["events"].get()
+                if result[3] and key == "amp":
+                    self.pending = False
+                    self.control_note.configure(text=result[2])
             if result:
-                stamp, data, error = result
-                feed[2] = stamp if data is not None else None
-            if stamp and time.monotonic()-stamp > 2:
-                data, error = None, "Stale signal"
-                feed[2] = None
-            elif not result:
+                stamp, data, error, command_result = result
+                feed["stamp"] = stamp if data is not None else None
+                if key == "amp" and data is None:
+                    self.disconnected(error)
+                    continue
+                if command_result:
+                    error = ""
+                elif key == "amp" and self.control_note.cget("text").startswith(("Connect for controls", "Controls disabled", "Connecting")):
+                    self.control_note.configure(text="Controls ready • input, antenna and power level require standby.")
+            elif feed["stamp"] and time.monotonic()-feed["stamp"] > 3:
+                if key == "amp":
+                    self.disconnected("Status lost • reconnect manually")
+                    continue
+                data, error = None, "Stale radio signal"
+                feed["stamp"] = None
+            elif key == "amp" and not feed["thread"].is_alive():
+                self.disconnected("Connection closed")
+                continue
+            else:
                 continue
             if key == "amp":
                 self.display(data, error)
             else:
-                self.radio.configure(text=error or "Radio VFO   /   localhost 4532")
+                self.radio.configure(text=error or "Radio VFO / localhost 4532")
                 self.freq.set("" if data is None else str(data))
-        self.panel.after(100, self.tick)
+        self.timer = self.panel.after(100, self.tick)
 
     def shutdown(self, event):
         if event.widget == self.panel:
-            for stop, _, _ in self.feeds.values():
-                stop.set()
+            if hasattr(self, "timer"):
+                self.panel.after_cancel(self.timer)
+            for feed in self.feeds.values():
+                feed["stop"].set()

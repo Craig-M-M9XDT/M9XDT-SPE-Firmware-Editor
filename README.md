@@ -1,6 +1,6 @@
-# M9XDT SPE Firmware Editor v4.6 Pre-release
+# M9XDT SPE Firmware Editor v4.6.1 Pre-release
 
-Download the v4.6 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.exe. The latest stable version remains v4.5.
+Download the v4.6.1 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.1.exe. The latest stable version remains v4.5.
 
 Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
@@ -20,20 +20,28 @@ The [licence notice](LICENSE) covers the original application. The Windows distr
 
 If the editor is useful to you, you can [donate to Craig via PayPal](https://paypal.me/CraigM9XDT).
 
-## Live amplifier preview for v4.6
+## Live amplifier control
 
-Run Build_Editor_Windows.cmd or install pyserial 3.5 and launch spe_firmware_editor.py.
-Select **Live amplifier**, choose the amplifier's serial port and click **Connect**.
-Use one remote application at a time. The monitor requests status only (115200, 8N1).
-It clears readings on missing or invalid replies. Temperature follows the amplifier's unit.
-The warning and alarm codes are shown in that order, with N meaning none.
-See [SPE's programmer guide](https://www.spetlc.com/images/download/SPE_Application_Programmers_Guide.pdf), pages 8–11.
-The monitor recognises 13K, 15K and 20K. Taurus live status is unverified.
+Select **Live amplifier**, then choose **USB / serial** or **SPE LAN-UNIT**.
 
-Open the matching package in **Firmware editor** to populate the segment list.
-Enter whole kHz or enable **Follow local rigctld** for the radio's current VFO
-(Hamlib, 127.0.0.1 port 4532, get frequency only). Split or a different radio
-may give a different frequency from the amplifier. The band ID is the raw SPE code.
-The highlight uses the editor table, including applied edits, independently of
-the live band. It does not confirm installed firmware, ATU contents, filter relays
-or the transmit frequency. All-zero filter columns are marked unconfirmed.
+- USB uses the amplifier's virtual COM port (install the manufacturer USB driver if needed), 115200 baud, 8N1.
+- LAN-UNIT uses its published TCP serial bridge at port 7388. Enter its IPv4 address from System Info. Connect only over a trusted LAN or VPN. The raw TCP connection is unencrypted. Do not forward the control port onto the public internet.
+- The LAN web panel button opens SPE's own browser interface after disconnecting the app. Use only one control client at a time.
+
+Controls include standby, operate, input, antenna, power level, display and backlight.
+Operate requires operator confirmation. Input, antenna and power level can be cycled in standby.
+Controls require fresh RX status. Operate and selection changes require no reported warnings or alarms.
+A command is sent once and acknowledged before the status is refreshed. Missing or invalid replies disable controls until manual reconnection. Actual station safety still depends on appropriate RF interlocks and amplifier protection.
+
+The LAN-UNIT requires compatible amplifier hardware and SPE's model-specific firmware dated 08 June 2026 or later. It is powered by the amplifier and cannot switch on an unpowered amplifier. The documented status parser recognises 13K, 15K and 20K; Taurus live communication is unverified.
+
+## Frequency segments
+
+Open the matching user-supplied package to populate the table.
+Enter whole kHz or follow the local radio VFO through rigctld (127.0.0.1:4532).
+The band list is ordered by frequency, with 60 m between 80 m and 40 m.
+Select a band to filter the table. Export CSV saves the complete segment list.
+Band order affects presentation only. The firmware band IDs and slot IDs are unchanged.
+Slot/filter identifiers are values from the editor's loaded table. They are not confirmed physical relay positions, currently installed firmware or actual stored ATU tuning values. An all-zero filter column is marked unconfirmed. Split and different radio VFO selection can affect tracking.
+
+References: [SPE programmer's guide](https://www.spetlc.com/images/download/SPE_Application_Programmers_Guide.pdf) and [SPE LAN-UNIT product information](https://www.hamradio.co.uk/spe-lan-unit).
