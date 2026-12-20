@@ -3,6 +3,9 @@ from tkinter import ttk
 from types import SimpleNamespace
 import unittest
 import time
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from unittest.mock import patch
 
 from live_amp import Monitor
 from legacy_editor import add_legacy_tab
@@ -107,6 +110,30 @@ class GuiTests(unittest.TestCase):
         m.display(None, "Offline")
         self.assertFalse(m.meters[0].find_withtag("needle"))
         self.assertEqual(m.meters[0].reading.readout, "—")
+
+    def test_custom_bars_artwork_and_drag(self):
+        from PIL import Image
+        m = self.monitor
+        with TemporaryDirectory() as directory:
+            path=Path(directory)/"art.png"
+            Image.new("RGB",(200,100),"#336688").save(path)
+            m.wallpaper.load(path)
+            m.appearance.layout="Segmented bars"
+            m.appearance.accents[0]="#4DD87A"
+            m.appearance.trails[0]="#E678D0"
+            m.meter_demo.set(True)
+            m.rf_mode.set("AVG (samples)")
+            with patch("live_amp.save_appearance"):
+                m.apply_appearance()
+            self.assertEqual(m.meters[0].reading.readout,"0.675 kW")
+            self.assertTrue(m.meters[0].find_withtag("artwork"))
+            self.assertEqual(len(m.meters[0].find_withtag("segment")),30)
+            self.assertTrue(m.meters[0].find_withtag("trail"))
+            self.assertTrue(m.meters[0].find_withtag("needle"))
+            self.assertIsNone(m.latest)
+            m.rf_mode.set("PEP proxy (sample peak)")
+            m.refresh_meters()
+            self.assertEqual(m.meters[0].reading.readout,"1.080 kW")
 
     def test_legacy_visible_row_order(self):
         tab = add_legacy_tab(self.notebook, local_only=True)

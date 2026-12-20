@@ -22,10 +22,13 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
     tab = ttk.Frame(notebook, padding=12)
     notebook.add(tab, text="Firmware editor" if local_only else "Legacy editor")
     tab.columnconfigure(0, weight=1)
-    tab.rowconfigure(5, weight=1)
+    tab.rowconfigure(6, weight=1)
+
+    ttk.Label(tab, text="EXPERIMENTAL FIRMWARE EDITING • Use at your own risk • No warranty",
+              style="Banner.TLabel").grid(row=0, column=0, sticky="ew", pady=(0, 5))
 
     ttk.Label(tab, text="SPE Firmware Editor" if local_only else "M9XDT / Verified Legacy Firmware Editor", style="Title.TLabel").grid(
-        row=0, column=0, sticky="w"
+        row=1, column=0, sticky="w"
     )
     ttk.Label(
         tab,
@@ -35,10 +38,10 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
             "No amplifier communication or automatic upload"
         ),
         wraplength=1020,
-    ).grid(row=1, column=0, sticky="w", pady=(0, 8))
+    ).grid(row=2, column=0, sticky="w", pady=(0, 8))
 
     chooser = ttk.Frame(tab)
-    chooser.grid(row=2, column=0, sticky="ew")
+    chooser.grid(row=3, column=0, sticky="ew")
     chooser.columnconfigure(1, weight=1)
     entries = [] if local_only else library_entries()
     labels = [f"{entry['filename']}  [{entry['source_class']}]" for entry in entries]
@@ -53,11 +56,11 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
     status = tk.StringVar(value="Choose Open firmware to begin." if local_only else
                           "Select an indexed package or open another SPE package for analysis.")
     status_label = ttk.Label(tab, textvariable=status, wraplength=740)
-    status_label.grid(row=3, column=0, sticky="w", pady=6)
+    status_label.grid(row=4, column=0, sticky="w", pady=6)
     tab.bind("<Configure>", lambda event: status_label.configure(wraplength=max(300, event.width - 24)))
 
     fields = ttk.LabelFrame(tab, text="Band edges (inclusive kHz)", padding=8)
-    fields.grid(row=4, column=0, sticky="ew")
+    fields.grid(row=5, column=0, sticky="ew")
     headings = ("Band", "CAT lower", "CAT upper", "Operating lower", "Operating upper")
     for column, heading in enumerate(headings):
         ttk.Label(fields, text=heading).grid(row=0, column=column, sticky="w", padx=4)
@@ -77,7 +80,7 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
         fields.columnconfigure(column, weight=1)
 
     lower = ttk.Panedwindow(tab, orient="horizontal")
-    lower.grid(row=5, column=0, sticky="nsew", pady=(8, 0))
+    lower.grid(row=6, column=0, sticky="nsew", pady=(8, 0))
     actions = ttk.Frame(lower, padding=(0, 0, 8, 0))
     diagnostics = ttk.Frame(lower)
     lower.add(actions, weight=1)

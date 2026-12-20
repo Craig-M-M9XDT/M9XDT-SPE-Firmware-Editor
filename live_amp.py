@@ -10,7 +10,10 @@ import webbrowser
 
 from firmware_core import BANDS
 from band_order import DISPLAY_BAND_IDS, segment_key
-from analogue_meters import AnalogueMeter, meter_readings, DEMO_STATUS
+from analogue_meters import AnalogueMeter, meter_readings, DEMO_STATUS, make_reading
+from meter_samples import MeterSamples
+from meter_appearance import (AppearanceDialog, Wallpaper, load_appearance,
+                              save_appearance)
 from amp_connection import (EMPTY, Endpoint, lan_address,
                             open_endpoint, read_status, perform_control, control_allowed)
 
@@ -89,6 +92,15 @@ class Monitor:
         self.latest = None
         self.pending = False
         self.controls = {}
+        self.samples = MeterSamples()
+        self.appearance = load_appearance()
+        self.wallpaper = Wallpaper()
+        self.appearance_dialog = None
+        if self.appearance.background:
+            try:
+                self.wallpaper.load(self.appearance.background)
+            except (ImportError, OSError, ValueError):
+                self.appearance.background = ""
         bar = ttk.Frame(panel)
         bar.pack(fill="x", pady=(0, 4))
         self.transport = ttk.Combobox(bar, values=("USB / serial", "SPE LAN-UNIT"),
@@ -156,16 +168,37 @@ class Monitor:
         self.demo_button = ttk.Checkbutton(meter_tools, text="Preview meters",
                                            variable=self.meter_demo, command=self.refresh_meters)
         self.demo_button.pack(side="right", padx=10)
-        meter_grid = ttk.Frame(self.front_panel)
+        options = ttk.Frame(self.front_panel)
+        options.pack(fill="x", pady=(0, 4))
+        ttk.Label(options, text="RF mode").pack(side="left")
+        self.rf_mode = ttk.Combobox(options, values=("Instant", "AVG (samples)", "PEP proxy (sample peak)"),
+                                    state="readonly", width=23)
+        self.rf_mode.set("Instant")
+        self.rf_mode.pack(side="left", padx=(5, 9))
+        self.rf_mode.bind("<<ComboboxSelected>>", self.refresh_meters)
+        self.stats_label = ttk.Label(options, text="AVG —   •   Peak —")
+        self.stats_label.pack(side="left", fill="x", expand=True)
+        ttk.Button(options, text="Appearance…", command=self.open_appearance).pack(side="right", padx=(5,0))
+        self.meter_layout = ttk.Combobox(options, values=("Analogue", "Segmented bars"),
+                                         state="readonly", width=15)
+        self.meter_layout.set(self.appearance.layout)
+        self.meter_layout.pack(side="right")
+        self.meter_layout.bind("<<ComboboxSelected>>", self.change_meter_layout)
+        ttk.Label(self.front_panel, text="AVG / peak: last 3 seconds of TX telemetry samples. PEP proxy is a sample maximum, not measured RF PEP.",
+                  style="Small.TLabel").pack(anchor="w", pady=(0,3))
+        meter_grid = self.meter_grid = ttk.Frame(self.front_panel)
         meter_grid.pack(fill="both", expand=True)
         self.meters = []
         for index, reading in enumerate(meter_readings(None)):
             r, c = divmod(index, 3)
             meter_grid.rowconfigure(r, weight=1, uniform="meter_row")
             meter_grid.columnconfigure(c, weight=1, uniform="meter_col")
-            meter = AnalogueMeter(meter_grid, reading)
+            meter = AnalogueMeter(meter_grid, reading, index=index)
+            meter.set_appearance(self.appearance, self.wallpaper)
             meter.grid(row=r, column=c, sticky="nsew", padx=3, pady=3)
             self.meters.append(meter)
+        # Resizing one card can change the shared wallpaper crop on other cards.
+        self.meter_grid.bind("<Configure>", self.redraw_wallpaper)
         self.front_summary = ttk.Label(self.front_panel, style="Banner.TLabel")
         self.front_summary.pack(fill="x", pady=(5, 0))
 
@@ -404,6 +437,31 @@ class Monitor:
         self.control_note.configure(text="Waiting for acknowledgment…")
         self.refresh_controls()
 
+    def redraw_wallpaper(self, *_):
+        if self.wallpaper.source is not None:
+            for meter in self.meters:
+                meter.redraw()
+
+    def change_meter_layout(self, *_):
+        self.appearance.layout = self.meter_layout.get()
+        self.apply_appearance()
+
+    def open_appearance(self):
+        if self.appearance_dialog is not None and self.appearance_dialog.winfo_exists():
+            self.appearance_dialog.lift()
+            return
+        self.appearance_dialog = AppearanceDialog(self.panel, self.appearance, self.wallpaper, self.apply_appearance)
+
+    def apply_appearance(self):
+        self.meter_layout.set(self.appearance.layout)
+        for meter in self.meters:
+            meter.set_appearance(self.appearance, self.wallpaper)
+        self.refresh_meters()
+        try:
+            save_appearance(self.appearance)
+        except OSError:
+            self.control_note.configure(text="Appearance applied • preferences could not be saved")
+
     def refresh_meters(self, *_):
         connected = "amp" in self.feeds or self.endpoint is not None
         if connected or self.latest:
@@ -421,10 +479,30 @@ class Monitor:
         else:
             caption, color = ("WAITING FOR STATUS" if connected else "AMPLIFIER OFFLINE"), "#8EA8C0"
         self.meter_status.configure(text=caption, foreground=color)
-        for meter, reading in zip(self.meters, meter_readings(source, self.temp_scale.get())):
-            meter.set_reading(reading)
+        now = time.monotonic()
+        readings = list(meter_readings(source, self.temp_scale.get()))
+        if demo:
+            avg, peak = 675.0, 1080.0
+            peaks = [1.08, 1.8, 1.48, 51, 35, 48]
+        else:
+            avg, peak = self.samples.values(now)
+            peaks = self.samples.peaks(now)
+        self.stats_label.configure(text=(f"AVG {avg:,.0f} W  •  Sample peak {peak:,.0f} W"
+                                         if avg is not None and peak is not None else "AVG —   •   Sample peak —"))
+        mode = self.rf_mode.get()
+        if source and source[2]=="TX" and mode!="Instant":
+            selected = avg if mode.startswith("AVG") else peak
+            title = "RF OUTPUT • AVG" if mode.startswith("AVG") else "RF OUTPUT • PEP PROXY"
+            readings[0] = make_reading(title, readings[0].ticks,
+                                       selected/1000 if selected is not None else None, "kW", 3,
+                                       missing="No samples")
+        for i, (meter, reading) in enumerate(zip(self.meters, readings)):
+            drag = peaks[i] if self.appearance.show_trail else None
+            meter.set_reading(reading, drag if reading.value is not None else None)
 
-    def display(self, data, error):
+    def display(self, data, error, observed_at=None):
+        stamp = time.monotonic() if observed_at is None else observed_at
+        self.samples.add(data, meter_readings(data, self.temp_scale.get()), stamp)
         self.latest = data
         self.status.configure(text=error or (f"Live • {self.endpoint.label}" if self.endpoint else "Offline"))
         self.refresh_controls()
@@ -445,6 +523,8 @@ class Monitor:
         for key, feed in list(self.feeds.items()):
             result = None
             while not feed["events"].empty():
+                if key == "amp" and result is not None and result[1] is not None:
+                    self.samples.add(result[1],meter_readings(result[1],self.temp_scale.get()),result[0])
                 result = feed["events"].get()
                 if result[3] and key == "amp":
                     self.pending = False
@@ -471,10 +551,12 @@ class Monitor:
             else:
                 continue
             if key == "amp":
-                self.display(data, error)
+                self.display(data, error, stamp)
             else:
                 self.radio.configure(text=error or "Radio VFO / localhost 4532")
                 self.freq.set("" if data is None else str(data))
+        if self.latest is not None:
+            self.refresh_meters()
         self.timer = self.panel.after(100, self.tick)
 
     def shutdown(self, event):

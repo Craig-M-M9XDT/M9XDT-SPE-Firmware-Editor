@@ -6,6 +6,7 @@ not transmitter limits, warning thresholds, or amplifier control settings.
 from dataclasses import dataclass
 import math
 import tkinter as tk
+from meter_appearance import mix, high_contrast
 
 
 PANEL = "#142131"
@@ -97,62 +98,138 @@ DEMO_STATUS = ("1.3K-FA", "Operate", "TX", "04", "845", "M", "1", "2", "A", "Ena
 class AnalogueMeter(tk.Canvas):
     """Lightweight vector meter that scales with its parent frame."""
 
-    def __init__(self, parent, reading):
+    def __init__(self, parent, reading, index=0):
         super().__init__(parent, width=270, height=170, background=PANEL,
                          highlightthickness=1, highlightbackground=EDGE, borderwidth=0)
         self.reading = reading
+        self.index = index
+        self.peak = None
+        self.accent, self.drag_color, self.face = CYAN, AMBER, PANEL
+        self.layout = "Analogue"
+        self.wallpaper = None
+        self.image_strength = 0
+        self.photo = None
+        self.photo_key = None
         self.bind("<Configure>", self.redraw)
 
-    def set_reading(self, reading):
-        if reading != self.reading:
-            self.reading = reading
+    def set_reading(self, reading, peak=None):
+        if reading != self.reading or peak != self.peak:
+            self.reading, self.peak = reading, peak
             self.redraw()
+
+    def set_appearance(self, settings, wallpaper):
+        self.accent = settings.accents[self.index]
+        self.drag_color = settings.trails[self.index]
+        self.face = settings.face
+        self.layout = settings.layout
+        self.wallpaper = wallpaper
+        self.image_strength = settings.image_strength
+        self.photo_key = None
+        self.configure(background=self.face)
+        self.redraw()
+
+    def _artwork(self, w, h):
+        if self.wallpaper is None or self.wallpaper.source is None or not self.image_strength:
+            self.photo = None
+            self.photo_key = None
+            return
+        parent = self.master
+        key = (self.wallpaper.generation, self.face, self.image_strength, w,h,
+               parent.winfo_width(),parent.winfo_height(),self.winfo_x(),self.winfo_y())
+        if self.photo_key != key:
+            from PIL import ImageTk
+            tile = self.wallpaper.tile(*key[5:7],*key[7:9],w,h,self.face,self.image_strength)
+            self.photo = ImageTk.PhotoImage(tile, master=self)
+            self.photo_key = key
+        if self.photo:
+            self.create_image(0,0,anchor="nw",image=self.photo,tags=("artwork",))
+
+    def _bars(self, w, h, low, high, fraction, peak_fraction, ink, muted):
+        left,right = 12,w-12
+        usable = max(1,right-left)
+        n = 30 if self.index==0 else 20
+        step = usable/n
+        y0,y1 = max(33,h*.39), max(44,h*.59)
+        for i in range(n):
+            f = (i+1)/n
+            color = mix(self.face,ink,.12)
+            if fraction is not None and peak_fraction is not None and fraction < f <= peak_fraction:
+                color = mix(self.face,self.drag_color,.6)
+            if fraction is not None and f <= fraction:
+                color = self.accent
+            self.create_rectangle(left+i*step,y0,left+(i+1)*step-2,y1,fill=color,outline="",tags=("segment",))
+        if fraction is not None:
+            x=left+usable*fraction
+            self.create_line(x,y0-3,x,y1+3,fill=ink,width=2,tags=("needle",))
+        if peak_fraction is not None and fraction is not None and peak_fraction>fraction:
+            x=left+usable*peak_fraction
+            self.create_line(x,y0-3,x,y1+3,fill=self.drag_color,width=2,tags=("trail",))
+        for value in self.reading.ticks:
+            x=left+usable*(value-low)/(high-low)
+            self.create_line(x,y1+2,x,y1+7,fill=muted)
+            self.create_text(x,y1+9,text=f"{value:g}",fill=ink,font=("Segoe UI",8),anchor="n")
 
     def redraw(self, event=None):
         self.delete("all")
         w = self.winfo_width() if self.winfo_width() > 10 else 270
         h = self.winfo_height() if self.winfo_height() > 10 else 170
         reading = self.reading
-        cx, cy = w / 2, h - 36
-        radius = max(14, min(w * .40, cy - 27))
-        start_deg, end_deg = 156, 24
-
-        def point(fraction, scale=1.0):
-            angle = math.radians(start_deg - fraction * (start_deg - end_deg))
-            return cx + math.cos(angle)*radius*scale, cy - math.sin(angle)*radius*scale
-
-        self.create_rectangle(0, 0, w, 3, fill=EDGE, outline="")
-        self.create_text(11, 14, anchor="w", text=reading.title, fill=TEXT,
+        ink = high_contrast(self.face)
+        muted = mix(ink,self.face,.28)
+        self._artwork(w,h)
+        self.create_rectangle(0,0,w,27,fill=self.face,outline="")
+        self.create_rectangle(0, 0, w, 3, fill=self.accent, outline="")
+        self.create_text(11, 14, anchor="w", text=reading.title, fill=ink,
                          font=("Segoe UI", 10, "bold"))
         if reading.note:
             self.create_text(w-10, 14, anchor="e", text=reading.note,
-                             fill=AMBER if reading.note == "Outside scale" else MUTED,
+                             fill=AMBER if reading.note == "Outside scale" else muted,
                              font=("Segoe UI", 8))
-        bbox = (cx-radius, cy-radius, cx+radius, cy+radius)
-        self.create_arc(*bbox, start=end_deg, extent=start_deg-end_deg, style="arc",
-                        outline=EDGE, width=5)
-        self.create_arc(*bbox, start=end_deg, extent=start_deg-end_deg, style="arc",
-                        outline=MUTED, width=1)
-
         low, high = reading.ticks[0], reading.ticks[-1]
-        for index in range(len(reading.ticks)-1):
-            lo_tick, hi_tick = reading.ticks[index:index+2]
-            for minor in range(1, 5):
-                f = (lo_tick + (hi_tick-lo_tick)*minor/5-low)/(high-low)
-                self.create_line(*point(f, .90), *point(f, 1), fill=MUTED, width=1)
-        for tick in reading.ticks:
-            f = (tick-low)/(high-low)
-            self.create_line(*point(f, .83), *point(f, 1), fill=TEXT, width=2)
-            tx, ty = point(f, .70)
-            self.create_text(tx, ty, text=f"{tick:g}", fill=TEXT, font=("Segoe UI", 8))
         fraction = scaled_fraction(reading.value, low, high)
-        if fraction is not None:
-            nx, ny = point(fraction, .93)
-            color = AMBER if reading.note == "Outside scale" else CYAN
-            self.create_line(cx, cy, nx, ny, fill=color, width=2, capstyle="round", tags=("needle",))
-            self.create_oval(cx-5, cy-5, cx+5, cy+5, fill=color, outline=TEXT, width=1, tags=("needle",))
+        peak_fraction = scaled_fraction(self.peak, low, high)
+        if self.layout=="Segmented bars":
+            self._bars(w,h,low,high,fraction,peak_fraction,ink,muted)
         else:
-            self.create_oval(cx-4, cy-4, cx+4, cy+4, fill=EDGE, outline=MUTED)
+            cx, cy = w / 2, h - 36
+            radius = max(14, min(w * .40, cy - 27))
+            start_deg, end_deg = 156, 24
+
+            def point(f, scale=1.0):
+                angle = math.radians(start_deg - f * (start_deg - end_deg))
+                return cx + math.cos(angle)*radius*scale, cy - math.sin(angle)*radius*scale
+
+            bbox = (cx-radius, cy-radius, cx+radius, cy+radius)
+            self.create_arc(*bbox, start=end_deg, extent=start_deg-end_deg, style="arc",
+                            outline=mix(self.face,ink,.23), width=5)
+            self.create_arc(*bbox, start=end_deg, extent=start_deg-end_deg, style="arc",
+                            outline=muted, width=1)
+            if fraction is not None and peak_fraction is not None and peak_fraction>fraction:
+                # Decaying peak band visually behind the present needle.
+                points = [cx,cy]
+                for idx in range(17):
+                    points.extend(point(fraction+(peak_fraction-fraction)*idx/16,.89))
+                self.create_polygon(*points,fill=mix(self.face,self.drag_color,.45),outline="",tags=("trail",))
+                self.create_line(*point(peak_fraction,.80),*point(peak_fraction,1.05),
+                                 fill=self.drag_color,width=2,tags=("trail",))
+            for index in range(len(reading.ticks)-1):
+                lo_tick, hi_tick = reading.ticks[index:index+2]
+                for minor in range(1, 5):
+                    f = (lo_tick + (hi_tick-lo_tick)*minor/5-low)/(high-low)
+                    self.create_line(*point(f, .90), *point(f, 1), fill=muted, width=1)
+            for tick in reading.ticks:
+                f = (tick-low)/(high-low)
+                self.create_line(*point(f, .83), *point(f, 1), fill=ink, width=2)
+                tx, ty = point(f, .70)
+                self.create_text(tx, ty, text=f"{tick:g}", fill=ink, font=("Segoe UI", 8))
+            if fraction is not None:
+                nx, ny = point(fraction, .93)
+                color = AMBER if reading.note == "Outside scale" else self.accent
+                self.create_line(cx,cy,nx,ny,fill=mix(self.face,color,.3),width=5,capstyle="round")
+                self.create_line(cx,cy,nx,ny,fill=color,width=2,capstyle="round",tags=("needle",))
+                self.create_oval(cx-5,cy-5,cx+5,cy+5,fill=color,outline=ink,width=1,tags=("needle",))
+            else:
+                self.create_oval(cx-4,cy-4,cx+4,cy+4,fill=mix(self.face,ink,.2),outline=muted)
         self.create_rectangle(9, h-30, w-9, h-7, fill="#0F0F1A", outline=EDGE)
-        self.create_text(cx, h-18, text=reading.readout, fill=CYAN if fraction is not None else MUTED,
-                         font=("Consolas", 13, "bold"), tags=("readout",))
+        self.create_text(w/2,h-18,text=reading.readout,fill=self.accent if fraction is not None else MUTED,
+                         font=("Consolas",13,"bold"),tags=("readout",))

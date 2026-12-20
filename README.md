@@ -1,6 +1,6 @@
-# M9XDT SPE Firmware Editor v4.6.2 Pre-release
+# M9XDT SPE Firmware Editor v4.6.3 Pre-release
 
-Download the v4.6.2 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.2.exe. The latest stable version remains v4.5.
+Download the v4.6.3 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.3.exe. The latest stable version remains v4.5.
 
 Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
@@ -35,6 +35,10 @@ A command is sent once and acknowledged before the status is refreshed. Missing 
 
 The LAN-UNIT requires compatible amplifier hardware and SPE's model-specific firmware dated 08 June 2026 or later. It is powered by the amplifier and cannot switch on an unpowered amplifier. The documented status parser recognises 13K, 15K and 20K; Taurus live communication is unverified.
 
+## Modern navigation
+
+The top menu hides five seconds after the mouse leaves it. Hover over the thin top edge or press F10 to reveal it. Pin menu keeps it docked. Press F11 for full screen (or F11/Esc to exit). While unpinned, the menu overlays the page so live controls and measurements do not shift. The experimental firmware warning appears only on the Firmware editor page.
+
 ## Analogue front panel
 
 The Live amplifier tab opens on an original FCC-coloured needle-meter panel.
@@ -44,6 +48,16 @@ The temperature scale selector must match the amplifier's own configured unit. I
 While receiving, SWR and unavailable PA readings show a missing-reading indication. Disconnects clear the readings rather than retaining stale values.
 Choose **Preview meters** while offline to see six clearly labelled simulated readings. This never enables amplifier controls and is cleared on connection.
 Choose **ATU / filter segments** for the existing detail table, radio frequency tracking and CSV export.
+
+### Display customization and sampled power
+
+Use the Appearance dialog to choose per-meter needle and peak-drag colours, a meter-face tint, and an optional local background image. The image is cropped across the six meters, with adjustable strength. Preferences are saved locally and the selected image remains on the original local path. Choose Analogue or Segmented bars in the meter toolbar.
+
+Instant uses the received output reading. AVG is the arithmetic mean of received TX samples over the last three seconds. PEP proxy is the maximum received sample over that window; the status interface does not measure calibrated envelope PEP. The optional two-second drag shadow marks the recent sampled peak and clears when data is unavailable. Preview mode is simulated and cannot arm controls.
+
+## PureSignal / adaptive predistortion
+
+See [hardware compatibility and implementation research](docs/PREDISTORTION.md). Predistortion requires an appropriate exciter, RF feedback hardware and a documented interface. It has not been enabled by this release.
 
 ## Frequency segments
 
