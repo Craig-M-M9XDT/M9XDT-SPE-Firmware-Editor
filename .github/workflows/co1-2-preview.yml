@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   preview:
-    if: github.ref == 'refs/heads/v4.8-co1-2'
+    if: github.ref == 'refs/heads/v4.8-co1-2' && github.event.before != '8ae98ce68f4f56184c988abb8c65efe1fd2c7b4e'
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -64,3 +64,68 @@ jobs:
           name: M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64
           path: dist/
           if-no-files-found: error
+
+  publish-preview2:
+    name: Publish and verify the CO1-2 prerelease
+    if: github.repository == 'Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor' && github.ref == 'refs/heads/v4.8-co1-2' && github.event.before == '8ae98ce68f4f56184c988abb8c65efe1fd2c7b4e' && github.event.head_commit.message == 'Publish the verified CO1-2 Preview 2 Windows artifact as a prerelease'
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Publish the exact Windows ZIP and confirm the stable release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: 8ae98ce68f4f56184c988abb8c65efe1fd2c7b4e
+          TAG: v4.8-co1-2-preview2
+          ZIP: M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64.zip
+          HASH: e5622a224fe13ca6f3464fbea4a7e82446cb806e75ca1c9346e7e82f44ef9269
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          check_stable() {
+            gh api "$api/releases/latest" | jq -e '.id == 490137495 and .tag_name == "v4.7" and .prerelease == false and .draft == false' >/dev/null
+          }
+          check_stable
+          gh api "$api/actions/runs/50672595356" | jq -e --arg sha "$SOURCE" '.conclusion == "success" and .head_sha == $sha and .head_branch == "v4.8-co1-2"' >/dev/null
+          gh api "$api/actions/artifacts/17385195592" | jq -e --arg sha "$SOURCE" --arg digest "sha256:$HASH" '.workflow_run.head_sha == $sha and .workflow_run.id == 50672595356 and .expired == false and .digest == $digest and .size_in_bytes == 32774574' >/dev/null
+          gh api "$api/actions/artifacts/17385195592/zip" > "$ZIP"
+          printf '%s  %s\n' "$HASH" "$ZIP" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          unzip -tq "$ZIP"
+          for file in M9XDT-AmpSuite-v4.8-Preview2.exe Start-Dual-USB.cmd Simulate-2K-FA.cmd Offline-Demo.cmd docs/DUAL-USB.md; do
+            unzip -Z1 "$ZIP" | grep -Fx "$file"
+          done
+          cat > release.md <<'RELEASE_NOTES'
+          **[Download AmpSuite v4.8 CO1-2 Preview 2 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8-co1-2-preview2/M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64.zip)** · [SHA-256 checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8-co1-2-preview2/SHA256SUMS.txt)
+
+          This prerelease lets you monitor and control two SPE Expert amplifiers over separate USB connections. [AmpSuite v4.7](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.7) remains the stable release.
+
+          ### Try the 2K-FA simulator
+
+          Extract the Windows ZIP into a new folder and run **Simulate-2K-FA.cmd**. Under **AMP A**, select virtual COM5. Under **AMP B**, select virtual COM7. Press **Connect both**. Press **Display** on each panel to check which unit responds. Select **TX sample** to see the power meters and **Standby** to return to the controls.
+
+          ### Connect two amplifiers
+
+          Run **Start-Dual-USB.cmd** with the radio in receive and both amplifiers in standby. Add one USB cable at a time, use **Scan ports** and assign each new COM port to its panel. Verify the physical displays before using **Independent** or **CO1-2 paired** controls.
+
+          The optional CO1-2 monitor is receive-only and requires a compatible isolated interface. Never connect PC RS-232 directly to the CO1-2 REMOTE socket. The power total sums the two amplifier readings. Actual combined RF output remains unmeasured.
+
+          ### Test status
+
+          The [Windows x64 build](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/actions/runs/50672595356) passed all five startup checks. The Windows test suite recorded 88 passes and 12 skips. Physical amplifiers, FTDI drivers and the external combiner still need station testing. The application is unsigned.
+
+          [USB setup guide](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/8ae98ce68f4f56184c988abb8c65efe1fd2c7b4e/docs/DUAL-USB.md) · [Simulation results](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/8ae98ce68f4f56184c988abb8c65efe1fd2c7b4e/docs/PREVIEW-TESTS.md) · [CO1-2 branch](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/tree/v4.8-co1-2)
+          RELEASE_NOTES
+          check_stable
+          gh release create "$TAG" "$ZIP" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --title 'M9XDT AmpSuite v4.8 Preview 2 · CO1-2' --notes-file release.md \
+            --target "$SOURCE" --prerelease --latest=false
+          gh api "$api/releases/tags/$TAG" | jq -e --arg sha "$SOURCE" --arg file "$ZIP" --arg digest "sha256:$HASH" '.prerelease == true and .draft == false and .target_commitish == $sha and (.assets | length) == 2 and any(.assets[]; .name == $file and .digest == $digest and .state == "uploaded")' >/dev/null
+          check_stable
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir verified
+          cmp SHA256SUMS.txt verified/SHA256SUMS.txt
+          (cd verified && sha256sum -c SHA256SUMS.txt)
+          echo 'Verified the published Windows ZIP and confirmed v4.7 remains latest.'
