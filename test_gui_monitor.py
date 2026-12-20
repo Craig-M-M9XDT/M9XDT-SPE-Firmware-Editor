@@ -17,7 +17,7 @@ class GuiTests(unittest.TestCase):
             self.skipTest("No graphical display")
         self.root.withdraw()
         self.notebook = ttk.Notebook(self.root)
-        self.notebook.pack()
+        self.notebook.pack(fill="both", expand=True)
         self.monitor = Monitor(self.notebook)
         self.root.update_idletasks()
 
@@ -58,6 +58,42 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(len(m.grid.get_children()), 0)
         m.set_image(image)
         self.assertEqual(len(m.grid.get_children()), 1)
+
+    def test_meter_preview_never_arms_controls(self):
+        m = self.monitor
+        self.assertEqual(len(m.meters), 6)
+        self.assertTrue(all(g.reading.value is None for g in m.meters))
+        m.meter_demo.set(True)
+        m.refresh_meters()
+        self.assertIn("DEMO", m.meter_status.cget("text"))
+        self.assertIsNone(m.latest)
+        self.assertTrue(all(b.instate(["disabled"]) for b in m.controls.values()))
+        self.assertTrue(all(g.reading.value is not None for g in m.meters))
+        # Connecting must clear the preview, even before real telemetry arrives.
+        m.endpoint = Endpoint("USB", "COM5")
+        m.display(None, "Connecting")
+        self.assertFalse(m.meter_demo.get())
+        self.assertTrue(m.demo_button.instate(["disabled"]))
+        self.assertTrue(all(g.reading.value is None for g in m.meters))
+
+    def test_meter_draw_and_live_disconnect(self):
+        m = self.monitor
+        self.root.geometry("1040x750")
+        self.root.deiconify()
+        self.notebook.select(m.panel)
+        self.root.update_idletasks()
+        m.endpoint = Endpoint("USB", "COM5")
+        m.display(parse_status(frame(EXAMPLE.replace(b"S,R", b"O,T").replace(b"0000", b"0750"))), "")
+        self.assertEqual(m.meters[0].reading.readout, "0.750 kW")
+        self.assertTrue(m.meters[0].find_withtag("needle"))
+        self.assertGreater(m.meters[0].winfo_width(), 150)
+        self.assertGreater(m.meters[0].winfo_height(), 90)
+        # A missing SWR must not look like a zero or display a needle.
+        self.assertFalse(m.meters[1].find_withtag("needle"))
+        m.endpoint = None
+        m.display(None, "Offline")
+        self.assertFalse(m.meters[0].find_withtag("needle"))
+        self.assertEqual(m.meters[0].reading.readout, "—")
 
     def test_legacy_visible_row_order(self):
         tab = add_legacy_tab(self.notebook, local_only=True)

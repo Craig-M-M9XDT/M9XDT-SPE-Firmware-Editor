@@ -1,6 +1,6 @@
-# M9XDT SPE Firmware Editor v4.6.1 Pre-release
+# M9XDT SPE Firmware Editor v4.6.2 Pre-release
 
-Download the v4.6.1 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.1.exe. The latest stable version remains v4.5.
+Download the v4.6.2 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.2.exe. The latest stable version remains v4.5.
 
 Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
@@ -34,6 +34,16 @@ Controls require fresh RX status. Operate and selection changes require no repor
 A command is sent once and acknowledged before the status is refreshed. Missing or invalid replies disable controls until manual reconnection. Actual station safety still depends on appropriate RF interlocks and amplifier protection.
 
 The LAN-UNIT requires compatible amplifier hardware and SPE's model-specific firmware dated 08 June 2026 or later. It is powered by the amplifier and cannot switch on an unpowered amplifier. The documented status parser recognises 13K, 15K and 20K; Taurus live communication is unverified.
+
+## Analogue front panel
+
+The Live amplifier tab opens on an original FCC-coloured needle-meter panel.
+Six meters display RF output, antenna SWR, ATU SWR, PA voltage, PA current and temperature.
+Scale ranges are for presentation only. The RF scale follows the model family. An out-of-scale value remains visible with a clearly labelled limit indication.
+The temperature scale selector must match the amplifier's own configured unit. It does not convert live values.
+While receiving, SWR and unavailable PA readings show a missing-reading indication. Disconnects clear the readings rather than retaining stale values.
+Choose **Preview meters** while offline to see six clearly labelled simulated readings. This never enables amplifier controls and is cleared on connection.
+Choose **ATU / filter segments** for the existing detail table, radio frequency tracking and CSV export.
 
 ## Frequency segments
 

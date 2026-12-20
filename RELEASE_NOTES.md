@@ -1,15 +1,13 @@
-# M9XDT SPE Firmware Editor v4.6.1 Pre-release
+# M9XDT SPE Firmware Editor v4.6.2 Pre-release
 
-- Direct USB / serial connection and native SPE LAN-UNIT TCP connection.
-- Documented front-panel controls with state validation and acknowledgments.
-- Standby/operate, input, antenna, power level, display and backlight.
-- LAN web panel access through the official unit's browser interface.
-- Frequency-ordered band lists, including 60 m between 80 m and 40 m.
-- Band filtering, CSV segment export and improved connection status.
-- FCC dark colours and resizable display.
+- Original FCC-coloured analogue front panel with six needle meters and numeric readouts.
+- RF output, antenna SWR, ATU SWR, PA voltage/current and temperature.
+- Model-aware power scale, selectable temperature scale, missing-data and out-of-scale indications.
+- Offline meter preview that cannot arm the amplifier or send commands.
+- Front panel and ATU / filter segments share the existing USB or SPE LAN-UNIT connection and controls.
 
-Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.1.exe. The executable is unsigned. No firmware files are included. v4.5 remains stable, and the original v4.6 preview remains available.
+All previous v4.6.1 features are retained, including the frequency-ordered 60 m band, CSV export, status-checked controls and local radio following.
 
-The LAN-UNIT serial bridge uses TCP 7388 on a trusted LAN or VPN. The unit needs compatible SPE firmware and cannot power on an unpowered amplifier. Use the official web panel after disconnecting this application for advanced controls.
+Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.2.exe. The executable is unsigned. No firmware files or SPE software are included. v4.5 remains stable, and v4.6 and v4.6.1 remain available as pre-releases.
 
-No RF keying or firmware transfer commands are sent. Physical amplifier and LAN-UNIT testing remain outstanding, including Taurus status compatibility.
+The dial scales are visual ranges, not operating limits. The temperature scale follows the operator's selection and does not change or convert the amplifier's reported value. Preview mode is simulated and automatically stops when connecting. Physical amplifier and LAN-UNIT testing remain outstanding, including Taurus status compatibility.

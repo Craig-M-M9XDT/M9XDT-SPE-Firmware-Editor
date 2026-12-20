@@ -10,6 +10,7 @@ import webbrowser
 
 from firmware_core import BANDS
 from band_order import DISPLAY_BAND_IDS, segment_key
+from analogue_meters import AnalogueMeter, meter_readings, DEMO_STATUS
 from amp_connection import (EMPTY, Endpoint, lan_address,
                             open_endpoint, read_status, perform_control, control_allowed)
 
@@ -134,9 +135,42 @@ class Monitor:
             self.controls[action] = button
         self.control_note = ttk.Label(panel, text="Connect for controls • input, antenna and power level require standby.")
         self.control_note.pack(fill="x", pady=(0, 3))
-        self.package = ttk.Label(panel, style="Guide.TLabel")
+        self.views = ttk.Notebook(panel)
+        self.views.pack(fill="both", expand=True, pady=(5, 0))
+        self.front_panel = ttk.Frame(self.views, padding=8)
+        self.segments = ttk.Frame(self.views, padding=8)
+        self.views.add(self.front_panel, text="Front panel")
+        self.views.add(self.segments, text="ATU / filter segments")
+        self.meter_demo = tk.BooleanVar(value=False)
+        meter_tools = ttk.Frame(self.front_panel)
+        meter_tools.pack(fill="x", pady=(0, 4))
+        self.meter_status = ttk.Label(meter_tools, text="AMPLIFIER OFFLINE", style="Guide.TLabel")
+        self.meter_status.pack(side="left")
+        self.temp_scale = ttk.Combobox(meter_tools, state="readonly", width=12,
+                                      values=("As reported", "°C", "°F"))
+        self.temp_scale.set("As reported")
+        self.temp_scale.pack(side="right", padx=(6, 0))
+        self.temp_scale.bind("<<ComboboxSelected>>", self.refresh_meters)
+        ttk.Label(meter_tools, text="Temp scale").pack(side="right")
+        self.demo_button = ttk.Checkbutton(meter_tools, text="Preview meters",
+                                           variable=self.meter_demo, command=self.refresh_meters)
+        self.demo_button.pack(side="right", padx=10)
+        meter_grid = ttk.Frame(self.front_panel)
+        meter_grid.pack(fill="both", expand=True)
+        self.meters = []
+        for index, reading in enumerate(meter_readings(None)):
+            r, c = divmod(index, 3)
+            meter_grid.rowconfigure(r, weight=1, uniform="meter_row")
+            meter_grid.columnconfigure(c, weight=1, uniform="meter_col")
+            meter = AnalogueMeter(meter_grid, reading)
+            meter.grid(row=r, column=c, sticky="nsew", padx=3, pady=3)
+            self.meters.append(meter)
+        self.front_summary = ttk.Label(self.front_panel, style="Banner.TLabel")
+        self.front_summary.pack(fill="x", pady=(5, 0))
+
+        self.package = ttk.Label(self.segments, style="Guide.TLabel")
         self.package.pack(anchor="w", pady=(12, 5))
-        tools = ttk.Frame(panel)
+        tools = ttk.Frame(self.segments)
         tools.pack(fill="x")
         ttk.Label(tools, text="Frequency (kHz)").pack(side="left")
         self.freq = tk.StringVar()
@@ -153,9 +187,9 @@ class Monitor:
         ttk.Button(tools, text="Export CSV", command=self.export_segments).pack(side="right", padx=(6, 0))
         self.band_filter.pack(side="right")
         self.band_filter.bind("<<ComboboxSelected>>", self.filter_rows)
-        self.summary = ttk.Label(panel, style="Banner.TLabel")
+        self.summary = ttk.Label(self.segments, style="Banner.TLabel")
         self.summary.pack(fill="x", pady=7)
-        frame = ttk.Frame(panel)
+        frame = ttk.Frame(self.segments)
         frame.pack(fill="both", expand=True)
         cols = ("Band", "Start kHz", "End kHz", "ATU slot", "Filter ID")
         self.grid = ttk.Treeview(frame, columns=cols, show="headings", selectmode="none", height=7)
@@ -168,10 +202,11 @@ class Monitor:
         self.grid.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.grid.pack(fill="both", expand=True)
-        ttk.Label(panel, text="Slot and filter IDs come from the open editor table. Actual relay positions and stored tuning values are not reported.",
+        ttk.Label(self.segments, text="Slot and filter IDs come from the open editor table. Actual relay positions and stored tuning values are not reported.",
                   wraplength=700).pack(anchor="w", pady=(7, 0))
         self.freq.trace_add("write", self.lookup)
         self.set_image(None)
+        self.refresh_meters()
         panel.bind("<Destroy>", self.shutdown)
         self.timer = panel.after(100, self.tick)
 
@@ -248,6 +283,7 @@ class Monitor:
             band, low, high, slot, filt = self.rows[hits[0]]
             msg = f"{prefix}   /   {band}    {low}–{high} kHz      ATU slot {slot}      Filter ID {filt}"
         self.summary.configure(text=msg)
+        self.front_summary.configure(text=msg)
         if hits != self.last_match:
             for i in self.last_match or []:
                 self.grid.item(str(i), tags=self.stripe(i))
@@ -322,6 +358,7 @@ class Monitor:
         except ValueError as exc:
             self.status.configure(text=str(exc))
             return
+        self.meter_demo.set(False)
         self.endpoint = endpoint
         self.start_feed("amp", endpoint)
         self.connect.configure(text="Disconnect")
@@ -366,11 +403,32 @@ class Monitor:
         self.control_note.configure(text="Waiting for acknowledgment…")
         self.refresh_controls()
 
+    def refresh_meters(self, *_):
+        connected = "amp" in self.feeds or self.endpoint is not None
+        if connected or self.latest:
+            self.meter_demo.set(False)
+            self.demo_button.state(["disabled"])
+        else:
+            self.demo_button.state(["!disabled"])
+        demo = self.meter_demo.get() and not connected and self.latest is None
+        source = DEMO_STATUS if demo else self.latest
+        if demo:
+            caption, color = "DEMO • Simulated readings (offline)", "#FFB84D"
+        elif source:
+            caption = f"{source[0]}  /  {source[1]}  /  {source[2]}"
+            color = "#FF4D4D" if source[2] == "TX" else "#4DD87A"
+        else:
+            caption, color = ("WAITING FOR STATUS" if connected else "AMPLIFIER OFFLINE"), "#8EA8C0"
+        self.meter_status.configure(text=caption, foreground=color)
+        for meter, reading in zip(self.meters, meter_readings(source, self.temp_scale.get())):
+            meter.set_reading(reading)
+
     def display(self, data, error):
         self.latest = data
         self.status.configure(text=error or (f"Live • {self.endpoint.label}" if self.endpoint else "Offline"))
         self.refresh_controls()
         self.model = data[0] if data else ""
+        self.refresh_meters()
         for i, label in enumerate(self.values):
             val = data[i] if data else EMPTY
             color = "#00B4D8"

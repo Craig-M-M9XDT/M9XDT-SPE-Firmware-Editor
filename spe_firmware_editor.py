@@ -10,7 +10,7 @@ from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
 
 
-TITLE = "M9XDT | SPE Firmware Editor v4.6.1 Pre-release"
+TITLE = "M9XDT | SPE Firmware Editor v4.6.2 Pre-release"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -25,6 +25,7 @@ GUIDE = (
     ("Check the identified release", "Confirm the amplifier model, hardware series and firmware revision. Read-only files are available for inspection in Diagnostics."),
     ("Apply the continuous HF preset", "Apply the preset or enter band edges in inclusive kHz. Validate to check the ranges, checksums and firmware profile."),
     ("Save an experimental copy", "Save to a new filename. The editor verifies the bytes it wrote. That check cannot establish how an amplifier will behave."),
+    ("Live amplifier front panel", "Connect over USB or the SPE LAN-UNIT, then choose Front panel for analogue meters. Disconnected preview values are simulated. ATU / filter segments retains the detailed table."),
     ("Use SPE’s own update utility separately", "Consult SPE for firmware and update procedures for your exact amplifier. Check the permitted frequency range and equipment limits before transmitting."),
 )
 
