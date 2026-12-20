@@ -19,3 +19,21 @@ Run Build_Editor_Windows.cmd from this repository with 64-bit Python 3.10–3.13
 The [licence notice](LICENSE) covers the original application. The Windows distribution includes third-party notices. This project is independent of SPE.
 
 If the editor is useful to you, you can [donate to Craig via PayPal](https://paypal.me/CraigM9XDT).
+
+## Live amplifier preview for v4.5
+
+Run Build_Editor_Windows.cmd or install pyserial 3.5 and launch spe_firmware_editor.py.
+Select **Live amplifier**, choose the amplifier's serial port and click **Connect**.
+Use one remote application at a time. The monitor requests status only (115200, 8N1).
+It clears readings on missing or invalid replies. Temperature follows the amplifier's unit.
+The warning and alarm codes are shown in that order, with N meaning none.
+See [SPE's programmer guide](https://www.spetlc.com/images/download/SPE_Application_Programmers_Guide.pdf), pages 8–11.
+The monitor recognises 13K, 15K and 20K. Taurus live status is unverified.
+
+Open the matching package in **Firmware editor** to populate the segment list.
+Enter whole kHz or enable **Follow local rigctld** for the radio's current VFO
+(Hamlib, 127.0.0.1 port 4532, get frequency only). Split or a different radio
+may give a different frequency from the amplifier. The band ID is the raw SPE code.
+The highlight uses the editor table, including applied edits, independently of
+the live band. It does not confirm installed firmware, ATU contents, filter relays
+or the transmit frequency. All-zero filter columns are marked unconfirmed.

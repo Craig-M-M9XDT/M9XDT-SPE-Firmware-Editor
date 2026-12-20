@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 import webbrowser
 
+from live_amp import Monitor
 from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
 
@@ -33,26 +34,41 @@ def app(*, smoke_test=False):
     root.title(TITLE)
     root.geometry("1040x780")
     root.minsize(800, 710)
-    root.configure(bg="#142235")
+    root.configure(bg="#0F0F1A")
     style = ttk.Style(root)
     style.theme_use("clam")
-    style.configure(".", font=("Segoe UI", 10), background="#142235", foreground="#edf3fb")
+    style.configure(".", font=("Segoe UI", 10), background="#0F0F1A", foreground="#C8D8E8")
     style.configure("Title.TLabel", font=("Segoe UI Semibold", 24))
-    style.configure("Banner.TLabel", foreground="#f9d781", background="#1e2f45",
+    style.configure("Banner.TLabel", foreground="#FFB84D", background="#1A2A3A",
                     font=("Segoe UI Semibold", 10), padding=(14, 9))
     style.configure("Guide.TLabel", font=("Segoe UI Semibold", 13))
-    style.configure("TButton", background="#233c55", padding=(9, 6), bordercolor="#3a526c")
-    style.map("TButton", background=[("active", "#335573")], foreground=[("disabled", "#b8c1cd")])
-    style.configure("Accent.TButton", background="#6edcca", foreground="#10212b")
-    style.map("Accent.TButton", background=[("active", "#9ae9dd")])
-    style.configure("TNotebook.Tab", background="#213650", padding=(15, 7))
-    style.map("TNotebook.Tab", background=[("selected", "#345572")])
-    style.configure("TEntry", foreground="#142235", fieldbackground="#eef4fa")
+    style.configure("TButton", background="#203040", padding=(9, 6), bordercolor="#304050")
+    style.map("TButton", background=[("active", "#3A4A5A")], foreground=[("disabled", "#8EA8C0")])
+    style.configure("Accent.TButton", background="#00B4D8", foreground="#0F0F1A")
+    style.map("Accent.TButton", background=[("active", "#4DD87A")])
+    style.configure("TNotebook.Tab", background="#1A2A3A", padding=(9, 7))
+    style.map("TNotebook.Tab", background=[("selected", "#304050")])
+    style.configure("TEntry", foreground="#0F0F1A", fieldbackground="#eef4fa")
 
+    style.configure("Face.TFrame", background="#1A2A3A")
+    style.configure("Meter.TLabel", background="#1A2A3A", foreground="#8EA8C0", font=("Segoe UI", 9))
+    style.configure("Value.TLabel", background="#1A2A3A", foreground="#00B4D8", font=("Consolas", 13, "bold"))
+    style.configure("Treeview", background="#1A2A3A", fieldbackground="#1A2A3A",
+                    foreground="#C8D8E8", rowheight=26, bordercolor="#304050")
+    style.configure("Treeview.Heading", background="#304050", foreground="#C8D8E8")
+    style.map("Treeview.Heading", background=[("active", "#3A4A5A")])
+    style.map("TCheckbutton", background=[("active", "#203040")])
+    style.configure("TCombobox", foreground="#0F0F1A", fieldbackground="#C8D8E8")
+    style.map("TCombobox", fieldbackground=[("readonly", "#C8D8E8")], foreground=[("readonly", "#0F0F1A")])
+    style.map("TEntry", fieldbackground=[("readonly", "#C8D8E8")])
+    style.map("TNotebook.Tab", foreground=[("selected", "#00B4D8")])
     ttk.Label(root, text="STRICTLY EXPERIMENTAL  •  Use at your own risk", style="Banner.TLabel").pack(fill="x")
     notebook = ttk.Notebook(root)
     notebook.pack(fill="both", expand=True, padx=12, pady=12)
-    add_legacy_tab(notebook, local_only=True)
+    monitor = Monitor(notebook)
+    editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
+    notebook.insert(0, editor)
+    notebook.select(editor)
 
     howto = ttk.Frame(notebook, padding=22)
     notebook.add(howto, text="How to use")
@@ -67,7 +83,7 @@ def app(*, smoke_test=False):
     ttk.Label(catalogue, text="Match your locally obtained file to the catalogue by SHA-256.").pack(anchor="w", pady=(2, 8))
     frame = ttk.Frame(catalogue)
     frame.pack(fill="both", expand=True)
-    listing = tk.Text(frame, background="#0a1524", foreground="#e0e9f5",
+    listing = tk.Text(frame, background="#0F0F1A", foreground="#C8D8E8",
                       font=("Consolas", 10), wrap="none")
     vertical = ttk.Scrollbar(frame, orient="vertical", command=listing.yview)
     horizontal = ttk.Scrollbar(frame, orient="horizontal", command=listing.xview)
@@ -96,6 +112,7 @@ def app(*, smoke_test=False):
     ttk.Button(about, text="Donate via PayPal", style="Accent.TButton",
                command=lambda: webbrowser.open(PAYPAL)).pack(anchor="w", pady=(10, 0))
     if smoke_test:
+        notebook.select(monitor.panel)
         root.after(350, root.destroy)
     elif not messagebox.askokcancel("Strictly experimental use", EXPERIMENTAL, parent=root):
         root.destroy()

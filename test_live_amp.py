@@ -1,0 +1,58 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from live_amp import REQUEST, HEADER, read_status, parse_status, matches, segment_rows, rig_frequency
+
+EXAMPLE = b",20K,S,R,x,1,00,1a,0r,L,0000, 0.00, 0.00, 0.0, 0.0, 33,  0,  0,N,N,"
+
+
+def frame(data):
+    return HEADER + data + sum(data).to_bytes(2, "little") + b"\r\n"
+
+
+class MonitorTests(unittest.TestCase):
+    def test_guide_example(self):
+        result = parse_status(frame(EXAMPLE))
+        self.assertEqual(result[:10], ("2K-FA", "Standby", "RX", "00", "0", "L",
+                                         "1", "1", "—", "Enabled"))
+        self.assertEqual(result[-2:], ("33", "N / N"))
+
+    def test_tx(self):
+        data = EXAMPLE.replace(b"20K,S,R,x", b"13K,O,T,B").replace(b"1a", b"3b").replace(b"0000", b"0512")
+        result = parse_status(frame(data))
+        self.assertEqual(result[2:5], ("TX", "00", "512"))
+        self.assertEqual(result[7:10], ("3", "B", "Bypass"))
+
+    def test_corruption(self):
+        pkt = frame(EXAMPLE)
+        for bad in (pkt[:-1], pkt.replace(b"20K", b"13K"), frame(EXAMPLE.replace(b"20K", b"99K"))):
+            with self.assertRaises(ValueError):
+                parse_status(bad)
+
+    def test_fragments(self):
+        port = Mock()
+        pkt = frame(EXAMPLE)
+        port.read.side_effect = [b"noise"+pkt[:1], pkt[1:20], pkt[20:]]
+        self.assertEqual(read_status(port)[0], "2K-FA")
+        port.write.assert_called_once_with(REQUEST)
+
+    def test_boundaries(self):
+        row = SimpleNamespace(band=4, low=14000, high=14049, slot=92, filter=0)
+        rows = segment_rows(SimpleNamespace(sub=[row]))
+        self.assertEqual(rows[0][-1], "0 (unconfirmed)")
+        self.assertEqual(matches(rows, 14000), [0])
+        self.assertEqual(matches(rows, 14049), [0])
+        self.assertEqual(matches(rows, 14050), [])
+        self.assertEqual(matches(rows*2, 14020), [0, 1])
+        self.assertEqual(segment_rows(None), [])
+
+    @patch("live_amp.socket.create_connection")
+    def test_radio(self, create):
+        conn = create.return_value.__enter__.return_value
+        stream = conn.makefile.return_value.__enter__.return_value
+        stream.readline.side_effect = [b"14200999\n", b"RPRT -1\n"]
+        self.assertEqual(rig_frequency(), 14200)
+        conn.sendall.assert_called_once_with(b"f\n")
+        with self.assertRaises(ValueError):
+            rig_frequency()

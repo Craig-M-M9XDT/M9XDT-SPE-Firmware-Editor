@@ -1,0 +1,35 @@
+name: Build v4.5 live monitor preview
+on:
+  push:
+    branches: [v4.5-live-monitor]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Test monitor and editor
+        run: python -m unittest -v test_live_amp test_editor_import
+      - name: Install packager
+        run: python -m pip install pyinstaller==6.11.1 pyserial==3.5
+      - name: Build Windows GUI
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-SPE-Firmware-Editor-v4.5 --add-data "firmware_index.json;." spe_firmware_editor.py
+      - name: Smoke test packaged interface
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist/M9XDT-SPE-Firmware-Editor-v4.5.exe
+          $process = Start-Process -FilePath $exe -ArgumentList '--gui-smoke-test' -PassThru
+          if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'GUI smoke test timed out' }
+          if ($process.ExitCode -ne 0) { throw "GUI smoke test failed: $($process.ExitCode)" }
+          Get-FileHash $exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M9XDT-SPE-Firmware-Editor-v4.5-Windows-x64
+          path: dist/M9XDT-SPE-Firmware-Editor-v4.5.exe
+          if-no-files-found: error
