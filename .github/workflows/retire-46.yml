@@ -1,0 +1,45 @@
+name: Retire the seven AmpSuite 4.6 prereleases
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/retire-46.yml]
+permissions:
+  contents: write
+jobs:
+  retire:
+    if: github.repository == 'Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor' && github.event.before == '9b26f27ac151825602f49ab88d6daa93fc1abfd3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Confirm the replacement before removing only the seven superseded previews and their tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/releases/latest" | jq -e '.id == 490137495 and .tag_name == "v4.7" and .draft == false and .prerelease == false'
+          gh release download v4.7 --repo "$GITHUB_REPOSITORY" --pattern 'M9XDT-AmpSuite-v4.7-Windows-x64.zip'
+          echo 'bda7594dfff84e6f6358ed1cbc05c4935358d91c2d9b407612dd1238ac6efef7  M9XDT-AmpSuite-v4.7-Windows-x64.zip' | sha256sum -c -
+          # Check all seven release IDs, flags and target commits before any change.
+          cat > previews.txt <<'PREVIEWS'
+          490017067 v4.6.6 94614185a264d2f7a3cc3f190fdb31b6a9063eb7
+          489989603 v4.6.5 006101ca1561147dbec2831da2c4b45cd559244e
+          489970179 v4.6.4 8c622b90c36d55a6a5f1ca5de240aaa69778c944
+          489958653 v4.6.3 b4425a9b000db6d9fbcb81040548bbfa665d8cfe
+          489948087 v4.6.2 5ab9b5edf9e0ac79305638a60a8e20d39b9bfa6d
+          489938380 v4.6.1 830ac3494569b2342a156b35b24f8263dda2b186
+          489930976 v4.6 c57acde049f7959047c538523b327ecec4ef6247
+          PREVIEWS
+          while read -r id tag commit; do
+            gh api "$repo/releases/$id" | jq -e --arg tag "$tag" --arg sha "$commit" \
+              '.tag_name == $tag and .target_commitish == $sha and .prerelease == true and .draft == false'
+            gh api "$repo/git/ref/tags/$tag" | jq -e --arg sha "$commit" \
+              '.object.type == "commit" and .object.sha == $sha'
+          done < previews.txt
+          while read -r id tag commit; do
+            gh api -X DELETE "$repo/releases/$id"
+            test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$commit"
+            gh api -X DELETE "$repo/git/refs/tags/$tag"
+            echo "Retired $tag ($id)"
+          done < previews.txt
