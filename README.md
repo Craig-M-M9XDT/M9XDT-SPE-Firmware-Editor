@@ -2,13 +2,15 @@
 
 **Two SPE Expert amplifiers, two USB cables and one dashboard.** Assign Amp A and Amp B separately, check each display and switch between independent controls and paired operation. The CO1-2 serial monitor is optional.
 
-[Windows preview builds](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/actions?query=branch%3Av4.8-co1-2) · [Dual USB setup](docs/DUAL-USB.md) · [Simulation results](docs/PREVIEW-TESTS.md) · [Changes](RELEASE_NOTES.md) · [Stable v4.7](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.7)
+**[Download CO1-2 Preview 2 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8-co1-2-preview2/M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64.zip)** · [Prerelease notes](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8-co1-2-preview2) · [SHA-256](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8-co1-2-preview2/SHA256SUMS.txt)
+
+[Windows builds](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/actions?query=branch%3Av4.8-co1-2) · [Dual USB setup](docs/DUAL-USB.md) · [Simulation results](docs/PREVIEW-TESTS.md) · [Changes](RELEASE_NOTES.md) · [Stable v4.7](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.7)
 
 ![The built-in 2K-FA simulation with independent meters and a calculated TX sum](docs/Demo-TX.png)
 
 ## Try two 2K-FAs offline
 
-Sign in to GitHub, open the latest successful **CO1-2 Windows preview** run and download **M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64** under **Artifacts**. Extract the ZIP before starting. You can also [build the app locally](#build-from-source).
+[Download the Windows ZIP](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8-co1-2-preview2/M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64.zip) and extract it into a new folder. You can also [build the app locally](#build-from-source). [AmpSuite v4.7](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.7) remains the stable release.
 
 1. Run **Simulate-2K-FA.cmd**. Check that the amber **SIMULATION** label appears.
 2. Under **AMP A**, choose **COM5 · SIM2K01A**. Under **AMP B**, choose **COM7 · SIM2K01B**. Click **Connect both**.
@@ -40,7 +42,7 @@ py -3.12 spe_firmware_editor.py --no-intro --demo-2k
 py -3.12 -m unittest discover -v
 ```
 
-This branch builds a Windows test artifact on push. It has no release or tag step. The [station test report](docs/PREVIEW-TESTS.md) explains how to repeat the serial simulation.
+The CO1-2 branch builds test packages separately from the stable release. The [station test report](docs/PREVIEW-TESTS.md) explains how to repeat the serial simulation.
 
 ## Other AmpSuite features
 
