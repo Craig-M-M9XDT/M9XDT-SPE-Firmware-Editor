@@ -1,5 +1,9 @@
-# M9XDT SPE Firmware Editor v4.6.3 Pre-release
+# M9XDT SPE Firmware Editor v4.6.4 Pre-release
 
+- Live amplifier is the default startup page, with rounded FCC-style control buttons.
+- Front-panel options, backlight, preview, colours, artwork and ATU/filter segment lookup are collected in a hidden Settings window.
+- Fixed excess menu borders and dismiss the unpinned menu after page selection.
+- Additional documented band and manual L/C keys and confirmed power-off control. Tune/AUX shortcuts hand off to SPE's LAN web panel when disconnected; remote power-on is not implemented.
 - Modern FCC-inspired dark application shell with an auto-hiding navigation bar. Hover at the top edge or press F10 to reveal it after the five-second timeout.
 - Optional pinned menu and F11 full-screen mode, Esc/F11 to exit.
 - The experimental firmware editing warning is confined to the Firmware editor page.
@@ -8,6 +12,6 @@
 - Locally saved appearance preferences, including original image path and image strength.
 - Separate predistortion compatibility research (PREDISTORTION.md).
 
-All v4.6.2 connection, control, segment and preview features remain. Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.3.exe. The executable is unsigned. No firmware or proprietary SPE application assets are included.
+All v4.6.2 connection, control, segment and preview features remain. Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.4.exe. The executable is unsigned. No firmware or proprietary SPE application assets are included.
 
 v4.5 remains stable. Physical amplifier and LAN-UNIT testing is outstanding, including Taurus status compatibility. No predistortion algorithm, RF keying or firmware transfer is performed by this update.

@@ -1,6 +1,6 @@
-# M9XDT SPE Firmware Editor v4.6.3 Pre-release
+# M9XDT SPE Firmware Editor v4.6.4 Pre-release
 
-Download the v4.6.3 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.3.exe. The latest stable version remains v4.5.
+Download the v4.6.4 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.4.exe. The latest stable version remains v4.5.
 
 Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
@@ -28,8 +28,8 @@ Select **Live amplifier**, then choose **USB / serial** or **SPE LAN-UNIT**.
 - LAN-UNIT uses its published TCP serial bridge at port 7388. Enter its IPv4 address from System Info. Connect only over a trusted LAN or VPN. The raw TCP connection is unencrypted. Do not forward the control port onto the public internet.
 - The LAN web panel button opens SPE's own browser interface after disconnecting the app. Use only one control client at a time.
 
-Controls include standby, operate, input, antenna, power level, display and backlight.
-Operate requires operator confirmation. Input, antenna and power level can be cycled in standby.
+Controls include standby, operate, input, antenna, band −/+, manual L and C keys, power level, display, power off and backlight.
+Operate, manual L/C keys and power off require confirmation. Input, antenna, band and power level can be cycled in standby. L/C keys require standby and enabled ATU; confirm the appropriate manual adjustment context. Tune and AUX shortcuts open SPE's LAN web panel only when disconnected; for USB use the SPE terminal.
 Controls require fresh RX status. Operate and selection changes require no reported warnings or alarms.
 A command is sent once and acknowledged before the status is refreshed. Missing or invalid replies disable controls until manual reconnection. Actual station safety still depends on appropriate RF interlocks and amplifier protection.
 
@@ -41,17 +41,17 @@ The top menu hides five seconds after the mouse leaves it. Hover over the thin t
 
 ## Analogue front panel
 
-The Live amplifier tab opens on an original FCC-coloured needle-meter panel.
+The application starts on the Live amplifier page, with an original FCC-coloured needle-meter panel and rounded manual controls.
 Six meters display RF output, antenna SWR, ATU SWR, PA voltage, PA current and temperature.
 Scale ranges are for presentation only. The RF scale follows the model family. An out-of-scale value remains visible with a clearly labelled limit indication.
 The temperature scale selector must match the amplifier's own configured unit. It does not convert live values.
 While receiving, SWR and unavailable PA readings show a missing-reading indication. Disconnects clear the readings rather than retaining stale values.
-Choose **Preview meters** while offline to see six clearly labelled simulated readings. This never enables amplifier controls and is cleared on connection.
-Choose **ATU / filter segments** for the existing detail table, radio frequency tracking and CSV export.
+Open **Settings → Front panel → Preview meters** while offline to see six clearly labelled simulated readings. This never enables amplifier controls and is cleared on connection.
+Open **Settings → ATU / filter segments** for the existing detail table, radio frequency tracking and CSV export.
 
 ### Display customization and sampled power
 
-Use the Appearance dialog to choose per-meter needle and peak-drag colours, a meter-face tint, and an optional local background image. The image is cropped across the six meters, with adjustable strength. Preferences are saved locally and the selected image remains on the original local path. Choose Analogue or Segmented bars in the meter toolbar.
+Use **Settings → Front panel → Colours, background and needle drag…** to choose per-meter needle and peak-drag colours, a meter-face tint, and an optional local background image. The image is cropped across the six meters, with adjustable strength. Preferences are saved locally and the selected image remains on the original local path. Choose Analogue or Segmented bars, RF display mode, temperature scale and preview in Settings. Close Settings to return to an uncluttered dashboard.
 
 Instant uses the received output reading. AVG is the arithmetic mean of received TX samples over the last three seconds. PEP proxy is the maximum received sample over that window; the status interface does not measure calibrated envelope PEP. The optional two-second drag shadow marks the recent sampled peak and clears when data is unavailable. Preview mode is simulated and cannot arm controls.
 

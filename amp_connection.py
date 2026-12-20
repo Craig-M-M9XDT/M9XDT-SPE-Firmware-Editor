@@ -22,7 +22,11 @@ LOCAL_NETWORKS = tuple(ipaddress.ip_network(value) for value in
 # Individual documented front-panel actions. No arbitrary key entry.
 COMMANDS = {"standby": 0x0D, "operate": 0x0D, "input": 0x01,
             "antenna": 0x04, "power": 0x0B, "display": 0x0C,
-            "light_on": 0x82, "light_off": 0x83}
+            "light_on": 0x82, "light_off": 0x83,
+            "band_down": 0x02, "band_up": 0x03,
+            "inductance_down": 0x05, "inductance_up": 0x06,
+            "capacitance_down": 0x07, "capacitance_up": 0x08,
+            "power_off": 0x0A}
 
 
 @dataclass(frozen=True)
@@ -143,7 +147,9 @@ def control_allowed(action, status):
         return status[1] == "Operate"
     if action == "operate":
         return status[1] == "Standby" and status[-1] == "N / N"
-    if action in ("input", "antenna", "power"):
+    if action in ("inductance_down", "inductance_up", "capacitance_down", "capacitance_up"):
+        return status[1] == "Standby" and status[-1] == "N / N" and status[9] == "Enabled"
+    if action in ("input", "antenna", "power", "band_down", "band_up", "power_off"):
         return status[1] == "Standby" and status[-1] == "N / N"
     return True
 
@@ -163,6 +169,8 @@ def perform_control(port, action, stop, expires):
     reply = read_frame(port, b"\xAA\xAA\xAA\x01", 6, timeout=.75)
     if reply != ack:
         raise ValueError("Unexpected acknowledgment")
+    if action == "power_off":
+        return None, "Power-off acknowledged • reconnect manually when powered on"
     result = read_status(port)
     if action in ("standby", "operate") and result[1].lower() != action:
         return result, "Acknowledged; requested mode not confirmed"

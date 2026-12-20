@@ -49,6 +49,8 @@ def poll(stop, events, endpoint, controls):
                                     "Command outcome uncertain: " + str(exc), True))
                         return
                     events.put((time.monotonic(), value, note, True))
+                    if value is None:
+                        return
                 else:
                     value = read_status(port)
                     events.put((time.monotonic(), value, "", False))
@@ -116,6 +118,8 @@ class Monitor:
                                   command=self.toggle_port)
         self.connect.pack(side="left", padx=8)
         self.browser = ttk.Button(bar, text="LAN web panel", command=self.open_web)
+        self.settings_button = ttk.Button(bar, text="Settings…", command=self.open_settings)
+        self.settings_button.pack(side="right", padx=(7, 0))
         self.browser.pack(side="right")
         self.browser.state(["disabled"])
         self.status = ttk.Label(panel, text="Offline • USB / serial or SPE LAN-UNIT (TCP 7388)")
@@ -135,57 +139,94 @@ class Monitor:
             self.values.append(value)
         commands = ttk.Frame(panel)
         commands.pack(fill="x", pady=(7, 3))
-        for index, (action, label) in enumerate((("standby", "Standby"), ("operate", "Operate"),
-                              ("input", "Input"), ("antenna", "Antenna"),
-                              ("power", "Power level"), ("display", "Display"),
-                              ("light_on", "Light on"), ("light_off", "Light off"))):
-            button = ttk.Button(commands, text=label, width=8,
-                                command=lambda a=action: self.request_control(a))
-            commands.columnconfigure(index, weight=1)
-            button.grid(row=0, column=index, sticky="ew", padx=2)
+        keys = (
+            ("input", "Input", "TButton"), ("antenna", "Antenna", "TButton"),
+            ("band_down", "Band −", "TButton"), ("band_up", "Band +", "TButton"),
+            ("inductance_down", "L −", "TButton"), ("inductance_up", "L +", "TButton"),
+            ("capacitance_down", "C −", "TButton"), ("capacitance_up", "C +", "TButton"),
+            ("standby", "Standby", "TButton"), ("operate", "Operate", "Operate.TButton"),
+            ("power", "Power level", "TButton"), ("display", "Display", "TButton"),
+            ("power_off", "Power off", "Shutdown.TButton"),
+        )
+        for index, (action, label, style) in enumerate(keys):
+            self.add_control(commands, action, label, style, index // 8, index % 8)
+        self.vendor_buttons = []
+        for col, name in enumerate(("Tune ↗", "AUX 1 ↗", "AUX 2 ↗"), 5):
+            button = ttk.Button(commands, text=name, command=self.open_web)
+            button.grid(row=1, column=col, sticky="ew", padx=2, pady=2)
             button.state(["disabled"])
-            self.controls[action] = button
-        self.control_note = ttk.Label(panel, text="Connect for controls • input, antenna and power level require standby.")
+            self.vendor_buttons.append(button)
+        self.control_note = ttk.Label(panel, text="Connect for controls • ↗ opens the SPE LAN web panel.",
+                                      style="Small.TLabel")
         self.control_note.pack(fill="x", pady=(0, 3))
-        self.views = ttk.Notebook(panel)
-        self.views.pack(fill="both", expand=True, pady=(5, 0))
-        self.front_panel = ttk.Frame(self.views, padding=8)
-        self.segments = ttk.Frame(self.views, padding=8)
-        self.views.add(self.front_panel, text="Front panel")
-        self.views.add(self.segments, text="ATU / filter segments")
-        self.views.select(self.front_panel)
+
+        # Build the settings once; hiding the window doesn't discard preferences,
+        # the loaded segment table, or a running local radio frequency feed.
+        self.settings = tk.Toplevel(panel)
+        self.settings.withdraw()
+        self.settings.title("Live amplifier settings")
+        self.settings.transient(panel.winfo_toplevel())
+        self.settings.protocol("WM_DELETE_WINDOW", self.close_settings)
+        self.settings.bind("<Escape>", lambda _: self.close_settings())
+        self.settings.geometry("860x500")
+        self.settings.minsize(640, 430)
+        settings_body = ttk.Frame(self.settings, padding=12)
+        settings_body.pack(fill="both", expand=True)
+        settings_footer = ttk.Frame(settings_body)
+        settings_footer.pack(side="bottom", fill="x", pady=(8, 0))
+        ttk.Button(settings_footer, text="Done", style="Accent.TButton",
+                   command=self.close_settings).pack(side="right")
+        self.settings_tabs = ttk.Notebook(settings_body)
+        self.settings_tabs.pack(fill="both", expand=True)
+        options = ttk.Frame(self.settings_tabs, padding=14)
+        self.segments = ttk.Frame(self.settings_tabs, padding=8)
+        self.settings_tabs.add(options, text="Front panel")
+        self.settings_tabs.add(self.segments, text="ATU / filter segments")
+        options.columnconfigure(1, weight=1)
         self.meter_demo = tk.BooleanVar(value=False)
+        self.temp_scale = ttk.Combobox(options, state="readonly", width=15,
+                                      values=("As reported", "°C", "°F"))
+        self.temp_scale.set("As reported")
+        self.temp_scale.bind("<<ComboboxSelected>>", self.refresh_meters)
+        self.rf_mode = ttk.Combobox(options, values=("Instant", "AVG (samples)", "PEP proxy (sample peak)"),
+                                    state="readonly", width=26)
+        self.rf_mode.set("Instant")
+        self.rf_mode.bind("<<ComboboxSelected>>", self.refresh_meters)
+        self.meter_layout = ttk.Combobox(options, values=("Analogue", "Segmented bars"),
+                                         state="readonly", width=18)
+        self.meter_layout.set(self.appearance.layout)
+        self.meter_layout.bind("<<ComboboxSelected>>", self.change_meter_layout)
+        for row, (label, widget) in enumerate((("Meter layout", self.meter_layout),
+                                             ("RF display mode", self.rf_mode),
+                                             ("Temperature scale", self.temp_scale))):
+            ttk.Label(options, text=label).grid(row=row, column=0, sticky="w", padx=(0, 16), pady=6)
+            widget.grid(row=row, column=1, sticky="w", pady=6)
+        self.demo_button = ttk.Checkbutton(options, text="Preview meters (offline only)",
+                                           variable=self.meter_demo, command=self.refresh_meters)
+        self.demo_button.grid(row=3, column=0, columnspan=2, sticky="w", pady=8)
+        ttk.Button(options, text="Colours, background and needle drag…",
+                   command=self.open_appearance).grid(row=4, column=0, columnspan=2, sticky="w", pady=6)
+        lights = ttk.Frame(options)
+        lights.grid(row=5, column=0, columnspan=2, sticky="w", pady=4)
+        ttk.Label(lights, text="Amplifier backlight").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        self.add_control(lights, "light_on", "Light on", "TButton", 0, 1)
+        self.add_control(lights, "light_off", "Light off", "TButton", 0, 2)
+        ttk.Label(options, text="AVG and sample peak use the last three seconds of TX telemetry. "
+                  "PEP proxy is not measured RF PEP.", style="Small.TLabel",
+                  wraplength=560).grid(row=6, column=0, columnspan=2, sticky="w", pady=8)
+        ttk.Label(options, text="Tune and AUX controls open SPE's own LAN panel. "
+                  "Disconnect first; for USB use SPE's terminal utility.", style="Small.TLabel",
+                  wraplength=560).grid(row=7, column=0, columnspan=2, sticky="w", pady=4)
+
+        # Live page: only measurements and operator controls.
+        self.front_panel = ttk.Frame(panel)
+        self.front_panel.pack(fill="both", expand=True, pady=(4, 0))
         meter_tools = ttk.Frame(self.front_panel)
         meter_tools.pack(fill="x", pady=(0, 4))
         self.meter_status = ttk.Label(meter_tools, text="AMPLIFIER OFFLINE", style="Guide.TLabel")
         self.meter_status.pack(side="left")
-        self.temp_scale = ttk.Combobox(meter_tools, state="readonly", width=12,
-                                      values=("As reported", "°C", "°F"))
-        self.temp_scale.set("As reported")
-        self.temp_scale.pack(side="right", padx=(6, 0))
-        self.temp_scale.bind("<<ComboboxSelected>>", self.refresh_meters)
-        ttk.Label(meter_tools, text="Temp scale").pack(side="right")
-        self.demo_button = ttk.Checkbutton(meter_tools, text="Preview meters",
-                                           variable=self.meter_demo, command=self.refresh_meters)
-        self.demo_button.pack(side="right", padx=10)
-        options = ttk.Frame(self.front_panel)
-        options.pack(fill="x", pady=(0, 4))
-        ttk.Label(options, text="RF mode").pack(side="left")
-        self.rf_mode = ttk.Combobox(options, values=("Instant", "AVG (samples)", "PEP proxy (sample peak)"),
-                                    state="readonly", width=23)
-        self.rf_mode.set("Instant")
-        self.rf_mode.pack(side="left", padx=(5, 9))
-        self.rf_mode.bind("<<ComboboxSelected>>", self.refresh_meters)
-        self.stats_label = ttk.Label(options, text="AVG —   •   Peak —")
-        self.stats_label.pack(side="left", fill="x", expand=True)
-        ttk.Button(options, text="Appearance…", command=self.open_appearance).pack(side="right", padx=(5,0))
-        self.meter_layout = ttk.Combobox(options, values=("Analogue", "Segmented bars"),
-                                         state="readonly", width=15)
-        self.meter_layout.set(self.appearance.layout)
-        self.meter_layout.pack(side="right")
-        self.meter_layout.bind("<<ComboboxSelected>>", self.change_meter_layout)
-        ttk.Label(self.front_panel, text="AVG / peak: last 3 seconds of TX telemetry samples. PEP proxy is a sample maximum, not measured RF PEP.",
-                  style="Small.TLabel").pack(anchor="w", pady=(0,3))
+        self.stats_label = ttk.Label(meter_tools, text="AVG —   •   Sample peak —")
+        self.stats_label.pack(side="right")
         meter_grid = self.meter_grid = ttk.Frame(self.front_panel)
         meter_grid.pack(fill="both", expand=True)
         self.meters = []
@@ -199,8 +240,6 @@ class Monitor:
             self.meters.append(meter)
         # Resizing one card can change the shared wallpaper crop on other cards.
         self.meter_grid.bind("<Configure>", self.redraw_wallpaper)
-        self.front_summary = ttk.Label(self.front_panel, style="Banner.TLabel")
-        self.front_summary.pack(fill="x", pady=(5, 0))
 
         self.package = ttk.Label(self.segments, style="Guide.TLabel")
         self.package.pack(anchor="w", pady=(12, 5))
@@ -244,6 +283,24 @@ class Monitor:
         panel.bind("<Destroy>", self.shutdown)
         self.timer = panel.after(100, self.tick)
 
+    def add_control(self, parent, action, label, style, row, col):
+        button = ttk.Button(parent, text=label, style=style,
+                            command=lambda a=action: self.request_control(a))
+        parent.columnconfigure(col, weight=1)
+        button.grid(row=row, column=col, sticky="ew", padx=2, pady=2)
+        button.state(["disabled"])
+        self.controls[action] = button
+
+    def open_settings(self):
+        self.settings.deiconify()
+        self.settings.lift()
+        self.settings.focus_set()
+
+    def close_settings(self):
+        if self.appearance_dialog is not None and self.appearance_dialog.winfo_exists():
+            self.appearance_dialog.destroy()
+        self.settings.withdraw()
+
     def scan(self):
         try:
             from serial.tools.list_ports import comports
@@ -280,9 +337,9 @@ class Monitor:
 
     def export_segments(self):
         if not self.rows:
-            messagebox.showinfo("Export segments", "Open a package first.", parent=self.panel)
+            messagebox.showinfo("Export segments", "Open a package first.", parent=self.settings)
             return
-        filename = filedialog.asksaveasfilename(parent=self.panel, defaultextension=".csv",
+        filename = filedialog.asksaveasfilename(parent=self.settings, defaultextension=".csv",
                    filetypes=[("CSV spreadsheet", "*.csv")], initialfile="SPE_segments.csv")
         if not filename:
             return
@@ -292,7 +349,7 @@ class Monitor:
                 writer.writerow(("Band", "Start kHz", "End kHz", "ATU slot", "Filter ID"))
                 writer.writerows(self.rows)
         except OSError as exc:
-            messagebox.showerror("Export failed", str(exc), parent=self.panel)
+            messagebox.showerror("Export failed", str(exc), parent=self.settings)
 
     @staticmethod
     def stripe(i):
@@ -317,7 +374,6 @@ class Monitor:
             band, low, high, slot, filt = self.rows[hits[0]]
             msg = f"{prefix}   /   {band}    {low}–{high} kHz      ATU slot {slot}      Filter ID {filt}"
         self.summary.configure(text=msg)
-        self.front_summary.configure(text=msg)
         if hits != self.last_match:
             for i in self.last_match or []:
                 self.grid.item(str(i), tags=self.stripe(i))
@@ -336,6 +392,13 @@ class Monitor:
             self.address.pack_forget()
             self.port.pack(side="left", before=self.connect)
             self.browser.state(["disabled"])
+        self.refresh_vendor_buttons()
+
+    def refresh_vendor_buttons(self):
+        available = (self.transport.get() == "SPE LAN-UNIT"
+                     and "amp" not in self.feeds and not self.retired)
+        for button in self.vendor_buttons:
+            button.state(["!disabled"] if available else ["disabled"])
 
     def open_web(self):
         if "amp" in self.feeds or self.retired:
@@ -400,6 +463,7 @@ class Monitor:
         self.port.configure(state="disabled")
         self.address.configure(state="disabled")
         self.browser.state(["disabled"])
+        self.refresh_vendor_buttons()
         self.display(None, f"Connecting • {endpoint.label}")
         self.control_note.configure(text="Connecting… controls disabled")
 
@@ -426,6 +490,15 @@ class Monitor:
                 "Confirm the connected amplifier, antenna and radio are ready. This enables amplification when the radio transmits.",
                 parent=self.panel):
             return
+        if action in ("inductance_down", "inductance_up", "capacitance_down", "capacitance_up"):
+            if not messagebox.askyesno("Manual ATU key",
+                "Confirm the amplifier is in the appropriate manual ATU adjustment context. "
+                "This sends one front-panel key, not an automatic tune.", parent=self.panel):
+                return
+        if action == "power_off" and not messagebox.askyesno("Power off amplifier",
+                "Switch off the amplifier? The connection may close, and remote power-on is not supported.",
+                parent=self.panel):
+            return
         # The dialog runs Tk events. Recheck the session and recent state.
         if self.pending or self.feeds.get("amp") is not session or not control_allowed(action, self.latest):
             return
@@ -450,7 +523,7 @@ class Monitor:
         if self.appearance_dialog is not None and self.appearance_dialog.winfo_exists():
             self.appearance_dialog.lift()
             return
-        self.appearance_dialog = AppearanceDialog(self.panel, self.appearance, self.wallpaper, self.apply_appearance)
+        self.appearance_dialog = AppearanceDialog(self.settings, self.appearance, self.wallpaper, self.apply_appearance)
 
     def apply_appearance(self):
         self.meter_layout.set(self.appearance.layout)
@@ -520,6 +593,7 @@ class Monitor:
 
     def tick(self):
         self.retired = [worker for worker in self.retired if worker.is_alive()]
+        self.refresh_vendor_buttons()
         for key, feed in list(self.feeds.items()):
             result = None
             while not feed["events"].empty():
@@ -538,7 +612,7 @@ class Monitor:
                 if command_result:
                     error = ""
                 elif key == "amp" and self.control_note.cget("text").startswith(("Connect for controls", "Controls disabled", "Connecting")):
-                    self.control_note.configure(text="Controls ready • input, antenna and power level require standby.")
+                    self.control_note.configure(text="Controls ready • selection and manual ATU keys require standby RX.")
             elif feed["stamp"] and time.monotonic()-feed["stamp"] > 3:
                 if key == "amp":
                     self.disconnected("Status lost • reconnect manually")

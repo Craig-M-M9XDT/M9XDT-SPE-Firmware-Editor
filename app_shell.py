@@ -116,7 +116,7 @@ class AppShell(ttk.Frame):
         ttk.Label(brand, text="M9XDT", style="ShellBrand.TLabel").pack(anchor="w")
         ttk.Label(brand, text="SPE  /  CONTROL", style="ShellSubbrand.TLabel").pack(anchor="w")
         self.nav = ttk.Frame(self.header, style="ShellHeader.TFrame")
-        self.nav.pack(side="left", fill="x", expand=True)
+        self.nav.pack(side="left")
         self.fullscreen_button = ttk.Button(self.header, text="Full screen", style="Chrome.TButton",
                                            command=self.toggle_fullscreen)
         self.fullscreen_button.pack(side="right", padx=(3, 0))
@@ -157,7 +157,10 @@ class AppShell(ttk.Frame):
         self.deck.select(page)
         self.keyboard_hold = False
         self.deck.focus_set()
-        self.reveal()
+        if not self.header_state.pinned:
+            self.hide()
+        else:
+            self.reveal()
 
     def _choose_key(self, page):
         self.choose(page)

@@ -45,6 +45,43 @@ class GuiTests(unittest.TestCase):
         m.display(None, "Offline")
         self.assertTrue(m.controls["display"].instate(["disabled"]))
 
+    def test_settings_is_hidden_and_preserves_lookup(self):
+        m = self.monitor
+        self.assertEqual(m.settings.state(), "withdrawn")
+        self.assertIs(m.meter_layout.winfo_toplevel(), m.settings)
+        self.assertIs(m.rf_mode.winfo_toplevel(), m.settings)
+        self.assertIs(m.grid.winfo_toplevel(), m.settings)
+        self.assertIs(m.meters[0].winfo_toplevel(), self.root)
+        self.root.deiconify()
+        m.open_settings()
+        self.root.update()
+        self.assertNotEqual(m.settings.state(), "withdrawn")
+        m.settings_tabs.select(m.segments)
+        m.freq.set("5355")
+        m.close_settings()
+        self.assertEqual(m.settings.state(), "withdrawn")
+        self.assertEqual(m.freq.get(), "5355")
+        m.open_settings()
+        self.assertEqual(m.settings_tabs.select(), str(m.segments))
+        m.close_settings()
+
+    def test_rounded_styles_and_vendor_shortcuts(self):
+        from rounded_controls import install_rounded_styles
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        install_rounded_styles(self.root, style)
+        for name in ("TButton", "Nav.TButton", "Selected.Nav.TButton", "Operate.TButton"):
+            self.assertTrue(style.layout(name)[0][0].endswith(".rounded"))
+        m = self.monitor
+        self.assertTrue(all(b.instate(["disabled"]) for b in m.vendor_buttons))
+        m.transport.set("SPE LAN-UNIT")
+        m.transport_changed()
+        self.assertTrue(all(not b.instate(["disabled"]) for b in m.vendor_buttons))
+        m.feeds["amp"] = {"stop": __import__("threading").Event()}
+        m.refresh_vendor_buttons()
+        self.assertTrue(all(b.instate(["disabled"]) for b in m.vendor_buttons))
+        m.feeds.clear()
+
     def test_filter_selection_and_reload(self):
         m = self.monitor
         image = SimpleNamespace(profile=SimpleNamespace(family="Expert 2K-FA", label="Test"),
@@ -85,7 +122,6 @@ class GuiTests(unittest.TestCase):
         self.root.geometry("1040x750")
         self.root.deiconify()
         self.notebook.select(m.panel)
-        m.views.select(m.front_panel)
         deadline = time.monotonic()+2
         # A mapped Tk window needs the platform's Map/Configure events,
         # not only idle geometry calculations.
@@ -96,7 +132,7 @@ class GuiTests(unittest.TestCase):
             time.sleep(.04)
         geometry = [(str(w), w.winfo_ismapped(), w.winfo_width(), w.winfo_height(),
                      w.winfo_reqwidth(), w.winfo_reqheight()) for w in
-                    (self.root, self.notebook, m.panel, m.views, m.front_panel, m.meters[0])]
+                    (self.root, self.notebook, m.panel, m.front_panel, m.meters[0])]
 
         m.endpoint = Endpoint("USB", "COM5")
         m.display(parse_status(frame(EXAMPLE.replace(b"S,R", b"O,T").replace(b"0000", b"0750"))), "")

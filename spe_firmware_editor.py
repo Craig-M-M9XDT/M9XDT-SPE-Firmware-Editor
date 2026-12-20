@@ -7,11 +7,12 @@ import webbrowser
 
 from live_amp import Monitor
 from app_shell import AppShell
+from rounded_controls import install_rounded_styles
 from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
 
 
-TITLE = "M9XDT | SPE Firmware Editor v4.6.3 Pre-release"
+TITLE = "M9XDT | SPE Firmware Editor v4.6.4 Pre-release"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -28,7 +29,7 @@ GUIDE = (
     ("Check the identified release", "Confirm the amplifier model, hardware series and firmware revision. Read-only files are available for inspection in Diagnostics."),
     ("Apply the continuous HF preset", "Apply the preset or enter band edges in inclusive kHz. Validate to check the ranges, checksums and firmware profile."),
     ("Save an experimental copy", "Save to a new filename. The editor verifies the bytes it wrote. That check cannot establish how an amplifier will behave."),
-    ("Live amplifier front panel", "Connect over USB or the SPE LAN-UNIT, then choose Front panel for analogue meters. Disconnected preview values are simulated. ATU / filter segments retains the detailed table."),
+    ("Live amplifier front panel", "Connect over USB or the SPE LAN-UNIT, for live meters. Settings contains the meter preferences, offline preview, and ATU / filter segment table."),
     ("Use SPE’s own update utility separately", "Consult SPE for firmware and update procedures for your exact amplifier. Check the permitted frequency range and equipment limits before transmitting."),
 )
 
@@ -84,7 +85,7 @@ def app(*, smoke_test=False):
                     font=("Segoe UI Semibold", 10), relief="flat")
     style.map("Treeview.Heading", background=[("active", "#3A4A5A")])
     style.map("TCheckbutton", background=[("active", "#203040")])
-    style.configure("ShellHeader.TFrame", background="#142131", borderwidth=1, relief="solid")
+    style.configure("ShellHeader.TFrame", background="#142131", borderwidth=0, relief="flat")
     style.configure("ShellBrand.TLabel", background="#142131", foreground="#00B4D8",
                     font=("Segoe UI Semibold", 16))
     style.configure("ShellSubbrand.TLabel", background="#142131", foreground="#8EA8C0",
@@ -106,19 +107,20 @@ def app(*, smoke_test=False):
     style.configure("Reveal.TLabel", background="#172737", foreground="#00B4D8",
                     font=("Segoe UI Semibold", 8), padding=(0, 1))
 
-    shell = AppShell(root, "v4.6.3 PRE-RELEASE")
+    install_rounded_styles(root, style)
+    shell = AppShell(root, "v4.6.4 PRE-RELEASE")
     notebook = shell.deck
     monitor = Monitor(notebook)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
     notebook.insert(0, editor)
-    notebook.select(editor)
+    notebook.select(monitor.panel)
 
     howto = ttk.Frame(notebook, padding=22)
     notebook.add(howto, text="How to use")
     for heading, detail in GUIDE:
         ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(10, 3))
         ttk.Label(howto, text=detail, wraplength=735, justify="left").pack(anchor="w")
-    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.6.3/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
+    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.6.4/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
     ttk.Button(howto, text="SPE downloads and support", command=lambda: webbrowser.open(SPE_SUPPORT)).pack(anchor="w", pady=16)
 
     catalogue = ttk.Frame(notebook, padding=16)
@@ -156,7 +158,8 @@ def app(*, smoke_test=False):
                command=lambda: webbrowser.open(PAYPAL)).pack(anchor="w", pady=(10, 0))
     shell.build_navigation()
     if smoke_test:
-        notebook.select(monitor.panel)
+        assert notebook.current is monitor.panel, "Live amplifier must be the startup page"
+        assert monitor.settings.state() == "withdrawn", "Settings must start hidden"
         shell.start()
         root.after(350, root.destroy)
     else:

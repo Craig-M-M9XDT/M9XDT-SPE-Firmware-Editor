@@ -65,6 +65,32 @@ class ConnectionTests(unittest.TestCase):
             self.assertFalse(control_allowed(action, None))
         self.assertFalse(control_allowed("unknown", standby))
 
+    def test_extra_keys_require_standby_and_atU_context(self):
+        from amp_connection import COMMANDS
+        standby = parse_status(frame(EXAMPLE))
+        operate = parse_status(frame(EXAMPLE.replace(b"S,R", b"O,R")))
+        tx = parse_status(frame(EXAMPLE.replace(b"S,R", b"O,T")))
+        alarm = parse_status(frame(EXAMPLE.replace(b"N,N,", b"N,S,")))
+        bypass = parse_status(frame(EXAMPLE.replace(b"1a", b"1b")))
+        manual = ("inductance_down", "inductance_up", "capacitance_down", "capacitance_up")
+        for action in ("band_down", "band_up", "power_off", *manual):
+            self.assertTrue(control_allowed(action, standby))
+            for status in (operate, tx, alarm, None):
+                self.assertFalse(control_allowed(action, status))
+        for action in manual:
+            self.assertFalse(control_allowed(action, bypass))
+        for action in ("power_on", "tune", "aux1", "aux2"):
+            self.assertNotIn(action, COMMANDS)
+
+    def test_power_off_ack_does_not_retry_or_poll_shutdown(self):
+        before = frame(EXAMPLE)
+        ack = bytes.fromhex("AA AA AA 01 0A 0A")
+        port = fake_port(before, ack)
+        status, note = perform_control(port, "power_off", threading.Event(), time.monotonic()+2)
+        self.assertIsNone(status)
+        self.assertIn("Power-off acknowledged", note)
+        self.assertEqual(port.write.call_count, 2)
+
     def test_standby_ack_and_state_verification(self):
         before = frame(EXAMPLE.replace(b"S,R", b"O,R"))
         after = frame(EXAMPLE)
