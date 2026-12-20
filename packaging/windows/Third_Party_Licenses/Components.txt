@@ -1,0 +1,9 @@
+M9XDT AmpSuite 4.8 Preview 2 for Windows x64
+
+Python 3.12   https://www.python.org/
+Tcl/Tk 8.6   https://www.tcl.tk/
+Pillow 13.0   https://python-pillow.org/
+PyInstaller   https://pyinstaller.org/
+pySerial 3.5   https://github.com/pyserial/pyserial/blob/v3.5/LICENSE.txt
+
+See the included notices and the linked projects for third-party licensing details.

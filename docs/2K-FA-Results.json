@@ -1,0 +1,361 @@
+{
+  "build": "4.8 Preview 2",
+  "windows_exe_sha256": "2464a310d547472bd70cbd28d08e523b30a153c5bb39698e4deabd804f24a4ee",
+  "date": "2026-12-20",
+  "execution": "Packaged CPython 3.12 modules with host Tk on Linux. Virtual USB inventory and serial endpoints. Automated confirmations in the test process. No hardware.",
+  "source_tests": {
+    "ran": 100,
+    "passed": 89,
+    "skipped_private_firmware": 11
+  },
+  "packaged_tests": {
+    "ran": 66,
+    "passed": 66
+  },
+  "acceptance": {
+    "pair": {
+      "stage": "pair",
+      "checks": [
+        "Preview 2 executable and imported application bytecode match",
+        "Startup opens no serial ports",
+        "First scan lists only the connected USB A candidate",
+        "Second scan preserves A and adds B without any probe",
+        "Duplicate COM assignment rejected before opening either port",
+        "Swap A/B reverses the offline assignments",
+        "SPE guide 20K standby example accepted on A with x bank and B unopened",
+        "Two 2K-FA displays identify correctly with the bank field blank",
+        "Different temperature readings retained on the correct displays",
+        "Assignment and swap controls lock during a live session",
+        "Both distinct USB IDs saved after valid status replies",
+        "Display A reaches only COM5",
+        "Display B reaches only COM7",
+        "Disconnect both and Connect both reopen both selected ports",
+        "Independent mode disables all common keys",
+        "Input, band, backlight and Operate/Standby keys route only to A",
+        "Four manual ATU key codes isolated on A",
+        "Input, band, backlight and Operate/Standby keys route only to B",
+        "Four manual ATU key codes isolated on B",
+        "Repeated fast Display replies leave both control panels usable",
+        "Simultaneous A level and B antenna actions have no cross-routing",
+        "All six 2K-FA antenna selections and wraparound verified on B",
+        "Paired mode blocks single Operate and allows matching standby pair",
+        "Paired input, antenna and display keys each arrive once per amplifier",
+        "Paired level checks across simulated Low, Mid, High and wraparound",
+        "Both acknowledge Operate and report Operate RX",
+        "TX sample 1850 W + 1820 W gives 3670 W sum and 30 W difference",
+        "Both ATU and antenna SWRs, PA volts, PA current and upper temperatures match",
+        "TX locks both front panels and grouped controls",
+        "Lower heatsink and internal combiner temperatures displayed on the correct amplifier",
+        "Mixed TX/RX suppresses totals and blocks group switching",
+        "Standby both leaves an already-idle A untouched",
+        "A/B band discrepancy or fault inhibits grouped changes",
+        "A/B input discrepancy or fault inhibits grouped changes",
+        "A/B antenna discrepancy or fault inhibits grouped changes",
+        "A/B power level discrepancy or fault inhibits grouped changes",
+        "A/B ATU discrepancy or fault inhibits grouped changes",
+        "A/B power warning discrepancy or fault inhibits grouped changes",
+        "A/B SWR alarm discrepancy or fault inhibits grouped changes",
+        "A/B model discrepancy or fault inhibits grouped changes",
+        "COM5 cannot also be opened for the serial monitor",
+        "Optional contact profile blocks paired Operate before a valid heartbeat",
+        "Independent third port receives a healthy simulated bridge report",
+        "Simulated bridge imbalance alarm blocks paired Operate",
+        "Contact timeout clears indicators, holds the pair and sends zero data to the bridge",
+        "Returning to raw capture restores USB-only paired use",
+        "Damaged 2K-FA frame rejected on B with A still active",
+        "Loss of B clears its telemetry and leaves A connected",
+        "Wrong B acknowledgement flags an unconfirmed pair without retrying either side",
+        "Lost B acknowledgement marked uncertain with no repeated key",
+        "Reconnecting B does not replay an unconfirmed key",
+        "Simulated independent power-off closes only A",
+        "All observed amplifier packets valid and serial bridge receives no data writes"
+      ],
+      "ports": [
+        [
+          "A",
+          "COM5",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM7",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "A",
+          "COM5",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM7",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "CO1",
+          "COM9",
+          9600,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM7",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM7",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM7",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM7",
+          115200,
+          8,
+          "N",
+          1
+        ]
+      ],
+      "bridge_bytes_out": 0,
+      "frames": {
+        "A": {
+          "polls": 174,
+          "keys": [
+            "Display",
+            "Input",
+            "Input",
+            "Band +",
+            "Band -",
+            "Light off",
+            "Light on",
+            "Operate/Standby",
+            "Operate/Standby",
+            "L -",
+            "L +",
+            "C -",
+            "C +",
+            "Display",
+            "Display",
+            "Display",
+            "Display",
+            "Power",
+            "Power",
+            "Power",
+            "Input",
+            "Input",
+            "Antenna",
+            "Display",
+            "Power",
+            "Power",
+            "Power",
+            "Power",
+            "Power",
+            "Operate/Standby",
+            "Operate/Standby",
+            "Display",
+            "Off"
+          ]
+        },
+        "B": {
+          "polls": 171,
+          "keys": [
+            "Display",
+            "Input",
+            "Input",
+            "Band +",
+            "Band -",
+            "Light off",
+            "Light on",
+            "Operate/Standby",
+            "Operate/Standby",
+            "L -",
+            "L +",
+            "C -",
+            "C +",
+            "Display",
+            "Display",
+            "Display",
+            "Display",
+            "Antenna",
+            "Antenna",
+            "Antenna",
+            "Antenna",
+            "Antenna",
+            "Antenna",
+            "Input",
+            "Input",
+            "Antenna",
+            "Display",
+            "Power",
+            "Power",
+            "Power",
+            "Power",
+            "Power",
+            "Operate/Standby",
+            "Operate/Standby",
+            "Display",
+            "Display"
+          ]
+        }
+      },
+      "errors": []
+    },
+    "restart": {
+      "stage": "restart",
+      "checks": [
+        "Preview 2 executable and imported application bytecode match",
+        "New process restores assignments without automatic connections",
+        "A follows its USB ID from COM5 to COM12 while B takes COM5 instead of COM7",
+        "Display A reaches the same unit at its new COM12 address",
+        "Display B reaches the correct unit after reuse of COM5",
+        "Ambiguous serial identity does not connect",
+        "Identity change after selection blocks the connection",
+        "Swap A/B reverses actual routing after reconnect",
+        "Missing USB IDs do not cause fallback by COM number",
+        "Manual selections with no serial number are not persisted",
+        "Session closes with no invalid frames and no bridge writes"
+      ],
+      "ports": [
+        [
+          "A",
+          "COM12",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM5",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM5",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "A",
+          "COM12",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "A",
+          "COM12",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM5",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "A",
+          "COM12",
+          115200,
+          8,
+          "N",
+          1
+        ],
+        [
+          "B",
+          "COM5",
+          115200,
+          8,
+          "N",
+          1
+        ]
+      ],
+      "bridge_bytes_out": 0,
+      "frames": {
+        "A": {
+          "polls": 10,
+          "keys": [
+            "Display"
+          ]
+        },
+        "B": {
+          "polls": 12,
+          "keys": [
+            "Display",
+            "Display"
+          ]
+        }
+      },
+      "errors": []
+    },
+    "demo": {
+      "checks": [
+        "2K-FA launcher opens with two virtual devices and both slots empty",
+        "Demo starts without USB enumeration or a CO1-2 session",
+        "Connect both identifies both simulated 2K-FAs",
+        "Pressing Display on A increments A only",
+        "Pressing Display on B increments B only",
+        "Level both advances both devices to Mid",
+        "Individual antenna selection affects only B",
+        "Mismatched antenna inhibits paired Operate",
+        "Operate both and Standby both complete after restoring the match",
+        "Test sample TX sample shows expected readout and disables paired Operate",
+        "Test sample B on another band shows expected readout and disables paired Operate",
+        "Test sample B alarm shows expected readout and disables paired Operate",
+        "Test sample B warning shows expected readout and disables paired Operate",
+        "Test sample B TX only shows expected readout and disables paired Operate",
+        "Swap reverses the simulated COM assignment after reconnect",
+        "Demo never enumerates or opens a real port or saves virtual identities",
+        "Exit demo scans for live devices but opens nothing"
+      ],
+      "errors": []
+    },
+    "matrix": {
+      "settings": 1188,
+      "mismatches": 5940,
+      "faults": 231,
+      "tx_pairs": 121,
+      "invalid_settings": 8,
+      "corrupt_frames": 75
+    }
+  }
+}

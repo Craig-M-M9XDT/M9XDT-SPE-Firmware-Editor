@@ -1,55 +1,50 @@
-# M9XDT AmpSuite 4.7
+# M9XDT AmpSuite 4.8 · CO1-2 Preview 2
 
-Windows x64 · 20 December 2026 · Craig Magee, M9XDT
+**Two SPE Expert amplifiers, two USB cables and one dashboard.** Assign Amp A and Amp B separately, check each display and switch between independent controls and paired operation. The CO1-2 serial monitor is optional.
 
-[Download AmpSuite v4.7 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.7/M9XDT-AmpSuite-v4.7-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.7)
+[Windows preview builds](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/actions?query=branch%3Av4.8-co1-2) · [Dual USB setup](docs/DUAL-USB.md) · [Simulation results](docs/PREVIEW-TESTS.md) · [Changes](RELEASE_NOTES.md) · [Stable v4.7](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.7)
 
-AmpSuite brings live SPE Expert monitoring and control together with an offline editor for compatible PK1–PK5 firmware.
+![The built-in 2K-FA simulation with independent meters and a calculated TX sum](docs/Demo-TX.png)
 
-Extract the Windows ZIP and run **M9XDT-AmpSuite-v4.7.exe**. This portable build includes Python, Tk, Pillow, pySerial and the animation. The Windows executable is unsigned. The source includes a separate Windows build script. No manufacturer firmware or installer is bundled.
+## Try two 2K-FAs offline
 
-The 15-second M9XDT intro plays once on startup. Click or press Esc, Enter or Space to skip it. Use **About → Replay M9XDT intro** to watch it again. The command-line option `--no-intro` opens the dashboard directly.
+Sign in to GitHub, open the latest successful **CO1-2 Windows preview** run and download **M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64** under **Artifacts**. Extract the ZIP before starting. You can also [build the app locally](#build-from-source).
 
-## Check a package
+1. Run **Simulate-2K-FA.cmd**. Check that the amber **SIMULATION** label appears.
+2. Under **AMP A**, choose **COM5 · SIM2K01A**. Under **AMP B**, choose **COM7 · SIM2K01B**. Click **Connect both**.
+3. Press **Display** on A and check its counter. Repeat on B. Pick **TX sample** to see the two meters and **Standby** to resume control.
 
-1. Press **F10 → Firmware → Open firmware**. Select an original PK1–PK5 or a ZIP. The collection picker includes PKs inside one further level of ZIPs. Extract RARs separately. Keep a backup of the original.
-2. Check the package, model, hardware series and revision yourself. **KNOWN** means the package matches a normalised reference profile. **AUTO** means the program located a recognised layout without a full reference match. The June 2026 PK2 and PK3 contents are byte-identical. Filenames alone cannot identify the amplifier.
-3. The header shows the CAT and operating table offsets within their respective banks. Enter whole kHz in **Table lookup** to see the CAT ID, operating band, tuner slot and filter ID. This uses the last validated values. It cannot measure physical relays, tuning memories or transmission permission. Multiple matches remain visible.
-4. To apply a preset, choose whether to tick **11 m split preset**, then press **Apply continuous HF preset**. Alternatively, type your own inclusive kHz edges and press **Validate entered edges**. Only the loaded copy changes. The split checkbox selects the next preset and does not itself apply or undo changes.
-5. Check the displayed edges. Use **Export diagnostics** to record the last validated table set as JSON. **Settings → ATU / filter segments** lists the rows and offers CSV export.
-6. **Save as new package** requires a new filename with the same extension. The app verifies the encoded rows, package checksums and unchanged bytes, then reopens the result. It will not replace an existing file.
+## Assign real USB ports
 
-### What the two presets do
+Start **Start-Dual-USB.cmd** or open **Ctrl+6**. Close other amplifier clients, keep the radio in receive and leave both amplifiers in standby. Use the drop-down beside each **Connect** button. The COM numbers in this screenshot are examples.
 
-| Option | HF coverage in the tables | 10 m operating start | CAT ID 09 start |
-| --- | --- | --- | --- |
-| Standard | 1.800–29.999 MHz | 27.001 MHz | 27.001 MHz |
-| 11 m split | 1.800–29.999 MHz | 26.001 MHz | 27.900 MHz |
+![USB assignment on the Dual USB page with the Amp B list open](docs/USB-Selection.png)
 
-With the split option, 26.001–27.899 MHz uses the 10 m operating rows. CAT ID 08 remains in place through 27.899 MHz. ID 09 starts at 27.900 MHz. The setting keeps the existing band IDs and label text. On the simulated 22_10_24_A_V3 display, 27.555 MHz shows **10 m**. See [the offline test report](docs/VERIFICATION.md) for the limits of this result.
+1. Plug in A's USB cable, click **Scan ports** and select its entry under **AMP A**.
+2. Leave A connected, add B's cable and scan again. Select the new entry under **AMP B**.
+3. Click **Connect both**. Check each physical front panel with its own **Display** key. To reverse them, click **Disconnect both**, **Swap A/B**, then **Connect both**.
 
-When new edges no longer fit the original slot widths, the standard editor redistributes the affected band's frequency intervals across its existing slots. The slot and filter identifiers stay unchanged. The 2011 PK1 lacks a 60 m entry. That row is disabled. Three specific early experimental copies share 26.000 MHz between two bands. For these, the editor offers an optional in-memory repair moving the two 10 m lower edges to 26.001 MHz. Declining keeps them read-only.
+AmpSuite remembers unique USB identities after a valid SPE reply. It never connects on startup. The **Independent** setting enables separate commands. **CO1-2 paired** adds common controls. Check both physical panels after a paired action because one amplifier may respond while the other fails.
 
-## What is covered
+> **Hardware limits**  
+> This unsigned preview has been tested using simulated amplifiers. The A + B value sums amplifier readings. Actual combined RF output and hardware synchronisation remain unverified. Use the optional **CO1-2** page only with a compatible, isolated external bridge. Never connect a PC RS-232 cable directly to the CO1-2 REMOTE socket.
 
-The editor checks PK framing, block markers, sums, a single supported CAT and operating table, every row header, the table ending and the frequency ranges. It checks that a rebuild without edits produces identical bytes. It can recognise compatible revisions at changed offsets or package sizes. Unknown layouts and ambiguous candidates remain read-only. Only frequency and hold fields plus the additive package sums are writable. The program does not edit power, mode or fan settings or establish whether separate transmit conditions will permit operation.
-
-AmpSuite supports live monitoring and controls separately from offline package editing. It does not read back or flash the amplifier's firmware. Use the manufacturer’s procedures for model-specific update support. Never infer amplifier acceptance or suitability from a successful file check.
-
-## Live amplifier
-
-Press F10 or move the pointer to the top edge for the menu. Use F11 for full screen. Under **Settings → Connection**, explicitly select the USB COM port or enter a compatible SPE LAN-UNIT address. Close Settings and press **Connect**. Use one control client at a time. The connection is optional for file editing.
-
-**Settings → Front panel** includes the offline meter preview, analogue and segmented views, meter colours and background. Preview readings do not enable controls. **Settings → ATU / filter segments** can track a local rigctld source. Slot and filter IDs belong to the user-selected file. They do not confirm that the connected amp is running it. Live operation and radio interfaces were not tested on hardware for this build.
-
-[Predistortion notes](docs/PREDISTORTION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
+The main executable opens the single-amplifier screen. **F10** opens the menu and **Ctrl+7** selects the separate CO1-2 page. **Offline-Demo.cmd** opens the 1.3K-FA simulator. See [START_HERE.txt](START_HERE.txt) for a short setup checklist.
 
 ## Build from source
 
-Use 64-bit Python 3.12 with Tk on Windows. Run **Build_Editor_Windows.cmd** from the extracted source folder to install the build dependencies and create a single executable in **dist**. With Pillow and pySerial installed, you can also run `py -3.12 spe_firmware_editor.py` directly. Run `py -3.12 -m unittest discover -v` on a desktop. Tests needing private firmware skip when no fixture directory is provided. See the verification report for the optional environment variables.
+Use 64-bit Python 3.12 with Tk on Windows. Run **Build_Editor_Windows.cmd** from the source folder. It installs the build dependencies and writes the executable, launchers, guide and licence notices to **dist**. For a source-only demo with Pillow and pySerial installed, run the following commands from the project root.
 
-## Experimental use
+```powershell
+py -3.12 spe_firmware_editor.py --no-intro --demo-2k
+py -3.12 -m unittest discover -v
+```
 
-Use at your own risk. The editor is provided without warranty. To the extent permitted by law, the creator accepts no liability for loss or damage arising from its use. Nothing in this notice excludes liability that cannot lawfully be excluded.
+This branch builds a Windows test artifact on push. It has no release or tag step. The [station test report](docs/PREVIEW-TESTS.md) explains how to repeat the serial simulation.
 
-Copyright © 2026 Craig Magee (M9XDT). All rights reserved in the original M9XDT application and branding. This is an independent project. SPE firmware, software and marks belong to their respective owners. See [LICENSE](LICENSE).
+## Other AmpSuite features
+
+The existing single-amplifier tools and offline editor remain available. [Read the original user guide](docs/AMPSUITE.md).
+
+Windows x64 · 20 December 2026 · Craig Magee, M9XDT  
+Independent project. See [LICENSE](LICENSE) for terms.

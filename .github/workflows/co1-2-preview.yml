@@ -1,0 +1,66 @@
+name: CO1-2 Windows preview
+on:
+  push:
+    branches: [v4.8-co1-2]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/v4.8-co1-2'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      APP: M9XDT-AmpSuite-v4.8-Preview2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Build the Windows app and launchers
+        shell: cmd
+        run: call Build_Editor_Windows.cmd
+      - name: Test the source and dual USB simulator
+        run: python -m unittest discover -v
+      - name: Check packaged startup and the three shortcuts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path "dist/$env:APP.exe").Path
+          $launchers = @{
+            'Simulate-2K-FA.cmd' = '--demo-2k'
+            'Start-Dual-USB.cmd' = '--dual'
+            'Offline-Demo.cmd' = '--dual-demo'
+          }
+          foreach ($file in $launchers.Keys) {
+            $body = (Get-Content "dist/$file" -Raw).Trim()
+            if (!$body.Contains("$env:APP.exe") -or !$body.EndsWith($launchers[$file])) {
+              throw "Incorrect shortcut $file"
+            }
+          }
+          foreach ($flag in @('', '--dual', '--demo-2k', '--dual-demo', '--co1')) {
+            Write-Host "Testing $env:APP $flag"
+            $proc = Start-Process -FilePath $exe -ArgumentList ("--gui-smoke-test " + $flag).Trim() -PassThru
+            if (!$proc.WaitForExit(90000)) {
+              $proc.Kill()
+              throw "Startup timed out $flag"
+            }
+            if ($proc.ExitCode -ne 0) { throw "Startup failed $flag ($($proc.ExitCode))" }
+          }
+          Set-Location dist
+          $files = Get-ChildItem -File -Recurse | Sort-Object FullName
+          if ($files | Where-Object { $_.Extension -match '^\.pk[1-5]$' }) { throw 'Unexpected firmware' }
+          $files | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+            $path = [IO.Path]::GetRelativePath($PWD.Path, $_.FullName).Replace('\','/')
+            "$hash  $path"
+          } | Set-Content -Encoding utf8NoBOM SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M9XDT-AmpSuite-v4.8-Preview2-CO1-2-Windows-x64
+          path: dist/
+          if-no-files-found: error

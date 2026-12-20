@@ -83,10 +83,11 @@ def matches(rows, khz):
 
 
 class Monitor:
-    def __init__(self, notebook):
+    def __init__(self, notebook, *, scan_on_start=True):
         panel = self.panel = ttk.Frame(notebook, padding=12)
         notebook.add(panel, text="Live amplifier")
         self.feeds = {}
+        self.connection_guard = None
         self.rows = []
         self.model = self.family = ""
         self.last_match = None
@@ -189,7 +190,8 @@ class Monitor:
         self.address = ttk.Entry(fields, width=24)
         self.address.grid(row=1, column=1, sticky="w", pady=8)
         self.address.grid_remove()
-        self.scan()
+        if scan_on_start:
+            self.scan()
         self.browser = ttk.Button(fields, text="Open SPE LAN web panel", command=self.open_web)
         self.browser.grid(row=2, column=1, sticky="w", pady=8)
         self.browser.state(["disabled"])
@@ -427,6 +429,9 @@ class Monitor:
             button.state(["!disabled"] if available else ["disabled"])
 
     def open_web(self):
+        if self.connection_guard and self.connection_guard(None):
+            messagebox.showinfo("Live amplifier", self.connection_guard(None), parent=self.panel)
+            return
         if "amp" in self.feeds or self.retired:
             messagebox.showinfo("LAN web panel", "Disconnect the monitor before using the SPE web panel.", parent=self.panel)
             return
@@ -483,6 +488,11 @@ class Monitor:
             self.connection_error.configure(text=str(exc))
             self.open_settings(self.connection_tab)
             return
+        if self.connection_guard:
+            reason = self.connection_guard(endpoint)
+            if reason:
+                self.status.configure(text=reason)
+                return
         self.connection_error.configure(text="")
         self.meter_demo.set(False)
         self.endpoint = endpoint

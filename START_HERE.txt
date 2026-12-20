@@ -1,0 +1,39 @@
+M9XDT AmpSuite v4.8 Preview 2    |    Windows x64    |    20 December 2026
+Craig Magee, M9XDT
+
+Extract the entire ZIP into a new folder. Keep your earlier build.
+
+PRACTISE WITH TWO EXPERT 2K-FA AMPLIFIERS
+
+1. Run Simulate-2K-FA.cmd. Check for the amber SIMULATION label.
+2. Open the drop-down directly below AMP A. Choose COM5 / SIM2K01A.
+3. Below AMP B, choose COM7 / SIM2K01B. Press Connect both.
+4. Press Display on A and B separately. Each has its own press counter.
+5. Select TX sample at the top right to see the two virtual RF meters.
+   Select Standby to unlock the controls. Exit demo opens no connections.
+
+This uses virtual devices. COM5 and COM7 are examples. Your actual ports
+can have any numbers. Offline-Demo.cmd starts the older 1.3K-FA simulation.
+
+SELECT THE TWO REAL USB PORTS
+
+Open Start-Dual-USB.cmd or press Ctrl+6 in the main application.
+Close SPE/XTerm and disconnect the single Live amplifier session. Keep the
+radio in receive and both amplifiers in standby. Use Scan ports to see the
+current list. Plug in A's USB, scan again and choose its new port under A.
+Leave A plugged in. Add B's cable, scan and choose its new port under B.
+Compare the USB serial numbers if available. See docs/USB-Selection.png.
+
+Press Connect both. The model appears after each amplifier replies.
+Press Display under A, then under B, and verify each physical front panel.
+If reversed, press Disconnect both, wait, then Swap A/B and Connect both.
+Use Independent for separate commands or CO1-2 paired for group commands.
+Unique USB identities are saved automatically. Connections stay manual.
+
+The CO1-2 page is optional. Use it only with a compatible isolated serial
+bridge. Never attach PC RS-232 directly to CO1-2 REMOTE. The power sum
+comes from the two amplifier readings. Actual combined RF is unmeasured.
+
+Read docs/DUAL-USB.md for setup and docs/PREVIEW-TESTS.md for results.
+This unsigned preview has been exercised on a simulated test bench.
+The USB drivers and physical equipment remain unverified.

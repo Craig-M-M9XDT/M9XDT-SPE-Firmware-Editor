@@ -1,28 +1,29 @@
-# M9XDT AmpSuite 4.7
+# M9XDT AmpSuite v4.8 Preview 2
 
-20 December 2026 · Windows x64
+**CO1-2 branch preview for Windows x64 · 20 December 2026 · Craig Magee, M9XDT**
 
-Download **M9XDT-AmpSuite-v4.7-Windows-x64.zip** below, extract it and start **M9XDT-AmpSuite-v4.7.exe**. No separate Python installation is required. The build is unsigned. Use **F10** for the menu and **Settings → Connection** to choose a COM port or compatible LAN-UNIT.
+## Changes since Preview 1
 
-## What’s new since 4.5
+- Added **Simulate-2K-FA.cmd** and **2K-FA demo**. Select, swap, disconnect and reconnect virtual USB devices. Practice assignments are discarded on exit.
+- Added the second heatsink, internal combiner temperature and RX-only antenna to the 2K-FA cards. The bank field remains blank for this model. Check the model-specific band, antenna and bank before paired commands.
+- Fixed a screen refresh issue that could leave buttons disabled after a quick acknowledgement with unchanged readings. The TX sum also follows changes in sample timing.
+- Kept the 1.3K-FA demo and added separate 2K-FA checks using a second simulator over virtual serial streams.
 
-- The live front panel brings together six customisable meters, USB or LAN-UNIT connections and supported amplifier controls. Use the offline meter preview to explore the display.
-- The ATU and filter table can follow a local rigctld frequency or accept a manual entry in kHz. You can export the segments to CSV.
+## Two amplifiers
 
-- An unfamiliar version can open for editing when the program finds one complete, recognised pair of CAT and operating tables. Neither the revision text nor a fixed address is required. The header distinguishes **KNOWN**, **AUTO** and **READ ONLY**.
-- The original 2011 Expert 2K-FA PK1 format is supported. The 2015 PK2 profile now uses its actual six-block first bank. The June 2026 PK1–PK4 rows include their complete slot and filter headers. PK5 now includes 172 rows.
-- The ZIP selector can read a collection, including one nested ZIP level, without extracting firmware to disk. RARs require separate extraction.
-- Enter a frequency in kHz to check the CAT ID, operating band, ATU slot and filter ID. The editor reports multiple slot matches. Diagnostics reflect the last validated copy.
-- **11 m split preset** selects a 26.001 MHz start for 10 m operating rows and a 27.900 MHz CAT transition on the next application of the preset. The standard preset remains the default. Neither changes LCD labels.
-- The optional repair prompt recognises three early experimental files with a shared 26.000 MHz boundary. It corrects only the 10 m lower edges in memory.
-- The M9XDT startup animation has an AmpSuite footer, skip controls and a replay option under About & Donate.
+Open **Dual USB** for simultaneous status displays and separate Amp A and Amp B controls. Use **Independent** for two separate amplifiers. Use **CO1-2 paired** for common controls with live status checks. The original single USB or LAN-UNIT page, firmware tools and intro remain available.
 
-## Tested coverage
+- List serial devices without probing other hardware. Select two USB virtual COM ports, connect and identify supported models from their SPE replies.
+- Save unique USB identities after verification, swap the slots when disconnected, and reconnect each unit separately.
+- Compare the two amplifiers’ reported settings, output readings and warning codes. The TX sum is calculated from amplifier reports. There is no measurement at the output of the CO1-2.
+- Check both states before a paired operation. Inspect each amplifier if a reply is lost. A command can succeed on only one side.
 
-Offline tests covered **41 files across 32 family/revision combinations** and **82 synthetic variants**. The PK5 evidence is from one real revision. Support for future layouts depends on the table checks. The simulated 22_10_24_A_V3 display still reads 10 m at 27.555 MHz.
+## Separate CO1-2 monitor
 
-The editor saves a new local copy. Firmware transfer remains separate. No SPE firmware is bundled. Hardware, RF and update acceptance have not been tested. Independent experimental software, provided without warranty. Use at your own risk.
+The optional third COM port listens to an isolated external interface. Raw capture works independently of both amplifier sessions. A custom profile accepts five contact indications from a compatible external bridge. No native CO1-2 serial command protocol was established. Never connect RS-232 directly to the CO1-2 REMOTE connector.
 
-[User guide](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/README.md) · [Offline test results](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/docs/VERIFICATION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
+## Preview limits
 
-73, Craig M9XDT
+Start with the offline demo. This unsigned build has been tested with simulated devices and virtual serial ports. The branch build tests startup on a Windows runner. FTDI hardware, amplifier firmware variants, the CO1-2 and physical serial interfaces remain unverified. No transmit control, automated fault reset, remote power-on or firmware upload was added.
+
+Read [the dual USB guide](docs/DUAL-USB.md) and [verification notes](docs/PREVIEW-TESTS.md) before using hardware.

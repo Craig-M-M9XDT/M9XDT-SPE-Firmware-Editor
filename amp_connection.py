@@ -94,7 +94,7 @@ def open_endpoint(endpoint):
     return port
 
 
-def parse_status(packet):
+def parse_status(packet, *, extended=False):
     # SPE Application Programmer's Guide, pp. 8-9.
     if len(packet) != 75 or not packet.startswith(HEADER) or packet[-2:] != b"\r\n":
         raise ValueError("Invalid status frame")
@@ -110,10 +110,16 @@ def parse_status(packet):
             or f[4] not in ("1", "2") or f[8] not in ("L", "M", "H")
             or len(f[17]) != 1 or len(f[18]) != 1):
         raise ValueError("Unrecognised amplifier status")
-    return (MODELS[f[0]], "Operate" if f[1] == "O" else "Standby",
+    status = (MODELS[f[0]], "Operate" if f[1] == "O" else "Standby",
             f[2]+"X", f[5], f[9].lstrip("0") or "0", f[8], f[4],
             f[6][0], f[3] if f[3] != "x" else EMPTY, ATU.get(f[6][1], EMPTY),
             f[10], f[11], f[12], f[13], f[14], f[17]+" / "+f[18])
+    # Preserve the original 16-field public result. Only the dual display
+    # requests the 2K-FA lower sink, internal combiner and RX-only antenna.
+    if extended and f[0]=="20K":
+        rx = f[7][0] if len(f[7])==2 and f[7][0] in "123456" and f[7][1]=="r" else EMPTY
+        return status+(f[15],f[16],rx)
+    return status
 
 
 def read_frame(port, header, length, timeout=.75):
@@ -134,10 +140,10 @@ def write_frame(port, frame):
         raise OSError("Incomplete write")
 
 
-def read_status(port):
+def read_status(port, *, extended=False):
     port.reset_input_buffer()
     write_frame(port, REQUEST)
-    return parse_status(read_frame(port, HEADER, 75))
+    return parse_status(read_frame(port, HEADER, 75), extended=extended)
 
 
 def control_allowed(action, status):
@@ -146,11 +152,11 @@ def control_allowed(action, status):
     if action == "standby":
         return status[1] == "Operate"
     if action == "operate":
-        return status[1] == "Standby" and status[-1] == "N / N"
+        return status[1] == "Standby" and status[15] == "N / N"
     if action in ("inductance_down", "inductance_up", "capacitance_down", "capacitance_up"):
-        return status[1] == "Standby" and status[-1] == "N / N" and status[9] == "Enabled"
+        return status[1] == "Standby" and status[15] == "N / N" and status[9] == "Enabled"
     if action in ("input", "antenna", "power", "band_down", "band_up", "power_off"):
-        return status[1] == "Standby" and status[-1] == "N / N"
+        return status[1] == "Standby" and status[15] == "N / N"
     return True
 
 
@@ -161,6 +167,11 @@ def perform_control(port, action, stop, expires):
         return status, "Request expired"
     if not control_allowed(action, status):
         return status, "Control unavailable in current amplifier state"
+    return send_checked_key(port, action)
+
+
+def send_checked_key(port, action, *, extended=False):
+    """One key after a fresh, validated preflight. Never resend after a failed ACK."""
     code = COMMANDS[action]
     body = bytes((code, code))
     write_frame(port, b"\x55\x55\x55\x01" + body)
@@ -171,7 +182,7 @@ def perform_control(port, action, stop, expires):
         raise ValueError("Unexpected acknowledgment")
     if action == "power_off":
         return None, "Power-off acknowledged • reconnect manually when powered on"
-    result = read_status(port)
+    result = read_status(port, extended=extended)
     if action in ("standby", "operate") and result[1].lower() != action:
         return result, "Acknowledged; requested mode not confirmed"
     return result, "Acknowledged • status refreshed"

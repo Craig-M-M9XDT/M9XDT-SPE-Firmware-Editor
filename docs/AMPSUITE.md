@@ -1,0 +1,43 @@
+# AmpSuite tools
+
+[CO1-2 and Dual USB](../README.md)
+
+## Check a package
+
+1. Press **F10 → Firmware → Open firmware**. Select an original PK1–PK5 or a ZIP. The collection picker includes PKs inside one further level of ZIPs. Extract RARs separately. Keep a backup of the original.
+2. Check the package, model, hardware series and revision yourself. **KNOWN** means the package matches a normalised reference profile. **AUTO** means the program located a recognised layout without a full reference match. The June 2026 PK2 and PK3 contents are byte-identical. Filenames alone cannot identify the amplifier.
+3. The header shows the CAT and operating table offsets within their respective banks. Enter whole kHz in **Table lookup** to see the CAT ID, operating band, tuner slot and filter ID. This uses the last validated values. It cannot measure physical relays, tuning memories or transmission permission. Multiple matches remain visible.
+4. To apply a preset, choose whether to tick **11 m split preset**, then press **Apply continuous HF preset**. Alternatively, type your own inclusive kHz edges and press **Validate entered edges**. Only the loaded copy changes. The split checkbox selects the next preset and does not itself apply or undo changes.
+5. Check the displayed edges. Use **Export diagnostics** to record the last validated table set as JSON. **Settings → ATU / filter segments** lists the rows and offers CSV export.
+6. **Save as new package** requires a new filename with the same extension. The app verifies the encoded rows, package checksums and unchanged bytes, then reopens the result. It will not replace an existing file.
+
+### What the two presets do
+
+| Option | HF coverage in the tables | 10 m operating start | CAT ID 09 start |
+| --- | --- | --- | --- |
+| Standard | 1.800–29.999 MHz | 27.001 MHz | 27.001 MHz |
+| 11 m split | 1.800–29.999 MHz | 26.001 MHz | 27.900 MHz |
+
+With the split option, 26.001–27.899 MHz uses the 10 m operating rows. CAT ID 08 remains in place through 27.899 MHz. ID 09 starts at 27.900 MHz. The setting keeps the existing band IDs and label text. On the simulated 22_10_24_A_V3 display, 27.555 MHz shows **10 m**. See [the offline test report](VERIFICATION.md) for the limits of this result.
+
+When new edges no longer fit the original slot widths, the standard editor redistributes the affected band's frequency intervals across its existing slots. The slot and filter identifiers stay unchanged. The 2011 PK1 lacks a 60 m entry. That row is disabled. Three specific early experimental copies share 26.000 MHz between two bands. For these, the editor offers an optional in-memory repair moving the two 10 m lower edges to 26.001 MHz. Declining keeps them read-only.
+
+## What is covered
+
+The editor checks PK framing, block markers, sums, a single supported CAT and operating table, every row header, the table ending and the frequency ranges. It checks that a rebuild without edits produces identical bytes. It can recognise compatible revisions at changed offsets or package sizes. Unknown layouts and ambiguous candidates remain read-only. Only frequency and hold fields plus the additive package sums are writable. The program does not edit power, mode or fan settings or establish whether separate transmit conditions will permit operation.
+
+AmpSuite supports live monitoring and controls separately from offline package editing. It does not read back or flash the amplifier's firmware. Use the manufacturer’s procedures for model-specific update support. Never infer amplifier acceptance or suitability from a successful file check.
+
+## Live amplifier
+
+Press F10 or move the pointer to the top edge for the menu. Use F11 for full screen. Under **Settings → Connection**, explicitly select the USB COM port or enter a compatible SPE LAN-UNIT address. Close Settings and press **Connect**. Use one control client at a time. The connection is optional for file editing.
+
+**Settings → Front panel** includes the offline meter preview, analogue and segmented views, meter colours and background. Preview readings do not enable controls. **Settings → ATU / filter segments** can track a local rigctld source. Slot and filter IDs belong to the user-selected file. They do not confirm that the connected amp is running it. Live operation and radio interfaces were not tested on hardware for this build.
+
+[Predistortion notes](PREDISTORTION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
+
+## Experimental use
+
+Use at your own risk. The editor is provided without warranty. To the extent permitted by law, the creator accepts no liability for loss or damage arising from its use. Nothing in this notice excludes liability that cannot lawfully be excluded.
+
+Copyright © 2026 Craig Magee (M9XDT). All rights reserved in the original M9XDT application and branding. This is an independent project. SPE firmware, software and marks belong to their respective owners. See [LICENSE](../LICENSE).

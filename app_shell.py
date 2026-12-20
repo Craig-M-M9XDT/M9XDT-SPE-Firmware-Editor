@@ -118,10 +118,10 @@ class AppShell(ttk.Frame):
         ttk.Label(brand, text="AmpSuite", style="ShellSubbrand.TLabel").pack(anchor="w")
         self.nav = ttk.Frame(self.header, style="ShellHeader.TFrame")
         self.nav.pack(side="left")
-        self.fullscreen_button = ttk.Button(self.header, text="Full screen", style="Chrome.TButton",
+        self.fullscreen_button = ttk.Button(self.header, text="Full F11", style="Chrome.TButton",
                                            command=self.toggle_fullscreen)
         self.fullscreen_button.pack(side="right", padx=(3, 0))
-        self.pin_button = ttk.Button(self.header, text="Pin menu", style="Chrome.TButton",
+        self.pin_button = ttk.Button(self.header, text="Pin", style="Chrome.TButton",
                                      command=self.toggle_pin)
         self.pin_button.pack(side="right", padx=(3, 0))
         self.hide_button = ttk.Button(self.header, text="Hide", style="Chrome.TButton",
@@ -209,14 +209,14 @@ class AppShell(ttk.Frame):
         self.keyboard_hold = False
         self.deck.focus_set()
         self.reveal()
-        self.pin_button.configure(text="Unpin menu" if self.header_state.pinned else "Pin menu")
+        self.pin_button.configure(text="Unpin" if self.header_state.pinned else "Pin")
         self.hide_button.state(["disabled"] if self.header_state.pinned else ["!disabled"])
 
     def toggle_fullscreen(self):
         target = not self.focus_mode
         self.root.attributes("-fullscreen", target)
         self.focus_mode = target
-        self.fullscreen_button.configure(text="Exit full screen" if target else "Full screen")
+        self.fullscreen_button.configure(text="Exit F11" if target else "Full F11")
         self.footer_hint.configure(text="F10 Menu   •   Esc / F11 Exit full screen" if target
                                    else "F10 Menu   •   F11 Full screen")
         self.keyboard_hold = False

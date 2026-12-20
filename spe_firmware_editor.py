@@ -7,6 +7,7 @@ from tkinter import messagebox, ttk
 import webbrowser
 
 from live_amp import Monitor
+from dual_panel import DualDesk
 from app_shell import AppShell
 from rounded_controls import install_rounded_styles
 from firmware_core import catalog_entries
@@ -14,7 +15,7 @@ from legacy_editor import add_legacy_tab
 from startup import Intro
 
 
-TITLE = "M9XDT AmpSuite v4.7"
+TITLE = "M9XDT AmpSuite v4.8 Preview 2"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -25,17 +26,18 @@ EXPERIMENTAL = (
     "Nothing in this notice excludes liability that cannot lawfully be excluded."
 )
 GUIDE = (
-    ("Navigation", "The menu hides after five seconds away from it. Hover at the top edge or press F10 to show it. F11 opens or exits full screen, and Pin menu keeps navigation visible."),
+    ("Navigation", "The menu hides after five seconds away from it. Hover at the top edge or press F10 to show it. F11 opens or exits full screen, and Pin keeps navigation visible."),
     ("Open a local package", "Keep your original. Open PK1–PK5 or select a package inside a ZIP. Esc skips the startup animation."),
     ("Check the identified release", "Known identifies a catalogued layout. Auto matches table structure only. Confirm the hardware and revision independently. Ambiguous or damaged tables stay read-only."),
     ("Apply the continuous HF preset", "Choose the standard preset or the split option, then apply. Split starts the 10 m operating rows at 26.001 MHz and CAT ID 09 at 27.900 MHz. The amp keeps its existing labels."),
     ("Save an experimental copy", "Save to a new filename. The editor verifies the bytes it wrote. That check cannot establish how an amplifier will behave."),
     ("Live amplifier front panel", "Open the top menu (F10) and Settings → Connection. Select USB or the SPE LAN-UNIT, close Settings and press Connect. Settings also contains the meter preferences, offline preview, and ATU/filter segment table."),
+    ("Dual USB and CO1-2", "Use F10 → Dual USB to select one COM port under each amp. Choose 2K-FA demo to practise offline. The separate CO1-2 page listens to a compatible isolated serial bridge. Never plug RS-232 into REMOTE."),
     ("Use SPE’s own update utility separately", "Consult SPE for firmware and update procedures for your exact amplifier. Check the permitted frequency range and equipment limits before transmitting."),
 )
 
 
-def app(*, smoke_test=False, skip_intro=False):
+def app(*, smoke_test=False, skip_intro=False, page="live", demo=False):
     root = tk.Tk()
     root.withdraw()
     root.title(TITLE)
@@ -110,9 +112,11 @@ def app(*, smoke_test=False, skip_intro=False):
                     font=ui_font(8, semibold=True), padding=(0, 1))
 
     install_rounded_styles(root, style)
-    shell = AppShell(root, "AmpSuite v4.7")
+    for name in ("Nav.TButton", "Selected.Nav.TButton"):
+        style.configure(name, padding=(3, 4), font=ui_font(-12, semibold=name.startswith("Selected")))
+    shell = AppShell(root, "AmpSuite v4.8 Preview 2")
     notebook = shell.deck
-    monitor = Monitor(notebook)
+    monitor = Monitor(notebook, scan_on_start=not demo)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
     notebook.insert(0, editor)
     notebook.select(monitor.panel)
@@ -120,7 +124,7 @@ def app(*, smoke_test=False, skip_intro=False):
     howto = ttk.Frame(notebook, padding=22)
     notebook.add(howto, text="How to use")
     for heading, detail in GUIDE:
-        ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(10, 3))
+        ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(6, 1))
         ttk.Label(howto, text=detail, wraplength=735, justify="left").pack(anchor="w")
     ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
     ttk.Button(howto, text="SPE downloads and support", command=lambda: webbrowser.open(SPE_SUPPORT)).pack(anchor="w", pady=16)
@@ -167,7 +171,19 @@ def app(*, smoke_test=False, skip_intro=False):
         Intro(root, done).start()
 
     ttk.Button(about, text="Replay M9XDT intro", command=play_intro).pack(anchor="w", pady=(10, 0))
+    dual = DualDesk(shell, monitor, initial_demo=("20K" if demo=="20K" else "13K" if demo else None))
+    monitor.connection_guard = dual.single_guard
     shell.build_navigation(settings_command=monitor.open_settings)
+    # Keep the five original navigation shortcuts. Dual USB and CO1-2 use 6 and 7.
+    for nav in (*shell.buttons.values(), shell.settings_button):
+        nav.configure(width=0)
+    ttk.Button(monitor.connect.master, text="Dual USB", style="Chrome.TButton",
+               command=lambda: shell.choose(dual.page)).pack(side="right", padx=6)
+    if page == "dual" or demo:
+        shell.choose(dual.page)
+    elif page == "co1":
+        shell.choose(dual.co1)
+
 
     def begin(_intro=None):
         root.deiconify()
@@ -175,7 +191,9 @@ def app(*, smoke_test=False, skip_intro=False):
 
     if smoke_test:
         assert root.title() == TITLE and "AmpSuite" in TITLE, "AmpSuite branding expected"
-        assert notebook.current is monitor.panel, "Live amplifier must be the startup page"
+        if page=="live" and not demo:
+            assert notebook.current is monitor.panel, "Live amplifier must be the startup page"
+        assert dual.page in notebook.pages and dual.co1 in notebook.pages
         assert monitor.settings.state() == "withdrawn", "Settings must start hidden"
         intro = Intro(root, begin)
         intro.start()
@@ -194,5 +212,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gui-smoke-test", action="store_true")
     parser.add_argument("--no-intro", action="store_true", help="Open the front panel immediately")
+    launch = parser.add_mutually_exclusive_group()
+    launch.add_argument("--dual", action="store_true", help="Open Dual USB without connecting")
+    launch.add_argument("--dual-demo", action="store_true", help="Open two simulated amplifiers")
+    launch.add_argument("--demo-2k", action="store_true", help="Practise assigning two simulated Expert 2K-FA USB ports")
+    launch.add_argument("--co1", action="store_true", help="Open the CO1-2 serial monitor")
     args = parser.parse_args()
-    app(smoke_test=args.gui_smoke_test, skip_intro=args.no_intro)
+    app(smoke_test=args.gui_smoke_test, skip_intro=args.no_intro,
+        page="dual" if args.dual else "co1" if args.co1 else "live", demo="20K" if args.demo_2k else args.dual_demo)
