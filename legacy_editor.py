@@ -14,7 +14,7 @@ from firmware_core import (
 )
 
 
-def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=None):
+def add_legacy_tab(notebook, *, local_only=False, initial_path=None):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
@@ -85,8 +85,8 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
     diagnostics.columnconfigure(0, weight=1)
     output = tk.Text(
         diagnostics,
-        bg="#0F0F1A",
-        fg="#C8D8E8",
+        bg="#0a1524",
+        fg="#e0e9f5",
         insertbackground="white",
         font=("Consolas", 9),
         wrap="word",
@@ -113,8 +113,6 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
 
     def refresh_fields():
         image = current["image"]
-        if on_image:
-            on_image(image)
         for band, row_vars in enumerate(variables):
             cats = image.cat_for(band) if image else []
             subs = image.sub_for(band) if image else []
