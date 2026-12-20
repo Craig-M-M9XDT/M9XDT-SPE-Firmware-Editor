@@ -1,6 +1,10 @@
-# M9XDT SPE Firmware Editor v4.6.5 Pre-release
+# M9XDT AmpSuite v4.6.6 Pre-release
 
-Download the v4.6.5 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.5.exe. The latest stable version remains v4.5.
+**Amplifier monitoring • control • diagnostics • firmware tools**
+
+Formerly M9XDT SPE Firmware Editor. AmpSuite is an independent project for SPE Expert amplifiers, not affiliated with or endorsed by SPE / Expert. The firmware editor remains available. Existing repository links and local appearance settings are preserved.
+
+Download the v4.6.6 pre-release Windows ZIP, extract it and run M9XDT-AmpSuite-v4.6.6.exe. The latest stable version remains v4.5.
 
 Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
@@ -18,7 +22,7 @@ Run Build_Editor_Windows.cmd from this repository with 64-bit Python 3.10–3.13
 
 The [licence notice](LICENSE) covers the original application. The Windows distribution includes third-party notices. This project is independent of SPE.
 
-If the editor is useful to you, you can [donate to Craig via PayPal](https://paypal.me/CraigM9XDT).
+If AmpSuite is useful to you, you can [donate to Craig via PayPal](https://paypal.me/CraigM9XDT).
 
 ## Live amplifier control
 

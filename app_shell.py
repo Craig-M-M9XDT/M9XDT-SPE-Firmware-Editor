@@ -115,7 +115,7 @@ class AppShell(ttk.Frame):
         brand = ttk.Frame(self.header, style="ShellHeader.TFrame")
         brand.pack(side="left", padx=(0, 13))
         ttk.Label(brand, text="M9XDT", style="ShellBrand.TLabel").pack(anchor="w")
-        ttk.Label(brand, text="SPE  /  CONTROL", style="ShellSubbrand.TLabel").pack(anchor="w")
+        ttk.Label(brand, text="AmpSuite", style="ShellSubbrand.TLabel").pack(anchor="w")
         self.nav = ttk.Frame(self.header, style="ShellHeader.TFrame")
         self.nav.pack(side="left")
         self.fullscreen_button = ttk.Button(self.header, text="Full screen", style="Chrome.TButton",

@@ -1,4 +1,8 @@
-# M9XDT SPE Firmware Editor v4.6.5 Pre-release
+# M9XDT AmpSuite v4.6.6 Pre-release
+
+- **New name: M9XDT AmpSuite.** Independent amplifier monitoring, control, diagnostics and firmware tools.
+- App title, navigation branding, About page, executable and download package use the new name. Existing features, repository URL and appearance preferences are unchanged.
+- Not affiliated with or endorsed by SPE / Expert.
 
 - The live dashboard has a discrete Connect/Disconnect button; all USB/serial and LAN address configuration lives under the auto-hiding top menu's Settings → Connection tab.
 - Settings is no longer a permanent dashboard control. Missing connection details open the Connection tab, and a serial port must be explicitly chosen.
@@ -16,6 +20,6 @@
 - Locally saved appearance preferences, including original image path and image strength.
 - Separate predistortion compatibility research (PREDISTORTION.md).
 
-All v4.6.2 connection, control, segment and preview features remain. Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.5.exe. The executable is unsigned. No firmware or proprietary SPE application assets are included.
+All v4.6.2 connection, control, segment and preview features remain. Extract the Windows x64 ZIP and run M9XDT-AmpSuite-v4.6.6.exe. The executable is unsigned. No firmware or proprietary SPE application assets are included.
 
 v4.5 remains stable. Physical amplifier and LAN-UNIT testing is outstanding, including Taurus status compatibility. No predistortion algorithm, RF keying or firmware transfer is performed by this update.

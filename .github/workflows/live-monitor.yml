@@ -1,4 +1,4 @@
-name: Build v4.6.5 live monitor pre-release
+name: Build M9XDT AmpSuite v4.6.6 pre-release
 on:
   push:
     branches: [v4.6-live-monitor]
@@ -22,19 +22,19 @@ jobs:
       - name: Install packager
         run: python -m pip install pyinstaller==6.11.1 pyserial==3.5
       - name: Build Windows GUI
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-SPE-Firmware-Editor-v4.6.5 --add-data "firmware_index.json;." spe_firmware_editor.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-AmpSuite-v4.6.6 --add-data "firmware_index.json;." spe_firmware_editor.py
       - name: Smoke test packaged interface
         shell: pwsh
         run: |
-          $exe = Resolve-Path dist/M9XDT-SPE-Firmware-Editor-v4.6.5.exe
+          $exe = Resolve-Path dist/M9XDT-AmpSuite-v4.6.6.exe
           $process = Start-Process -FilePath $exe -ArgumentList '--gui-smoke-test' -PassThru
           if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'GUI smoke test timed out' }
           if ($process.ExitCode -ne 0) { throw "GUI smoke test failed: $($process.ExitCode)" }
           Get-FileHash $exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: M9XDT-SPE-Firmware-Editor-v4.6.5-Windows-x64
-          path: dist/M9XDT-SPE-Firmware-Editor-v4.6.5.exe
+          name: M9XDT-AmpSuite-v4.6.6-Windows-x64
+          path: dist/M9XDT-AmpSuite-v4.6.6.exe
           if-no-files-found: error
   prerelease:
     needs: build
@@ -47,16 +47,16 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: M9XDT-SPE-Firmware-Editor-v4.6.5-Windows-x64
+          name: M9XDT-AmpSuite-v4.6.6-Windows-x64
           path: dist
-      - name: Create v4.6.5 pre-release only
+      - name: Create v4.6.6 pre-release only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          zip -j M9XDT-SPE-Firmware-Editor-v4.6.5-Windows-x64.zip dist/M9XDT-SPE-Firmware-Editor-v4.6.5.exe README.md RELEASE_NOTES.md LICENSE docs/PREDISTORTION.md
-          gh release create v4.6.5 M9XDT-SPE-Firmware-Editor-v4.6.5-Windows-x64.zip \
+          zip -j M9XDT-AmpSuite-v4.6.6-Windows-x64.zip dist/M9XDT-AmpSuite-v4.6.6.exe README.md RELEASE_NOTES.md LICENSE docs/PREDISTORTION.md
+          gh release create v4.6.6 M9XDT-AmpSuite-v4.6.6-Windows-x64.zip \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "M9XDT SPE Firmware Editor v4.6.5 Pre-release" --notes-file RELEASE_NOTES.md
+            --title "M9XDT AmpSuite v4.6.6 Pre-release" --notes-file RELEASE_NOTES.md
 
-# Test hidden connection settings and domed meter rendering.
+# Verify AmpSuite branding and preserve previous stable releases.

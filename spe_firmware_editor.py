@@ -1,4 +1,4 @@
-"""Standalone M9XDT firmware editor for user-supplied packages."""
+"""M9XDT AmpSuite: independent amplifier monitoring, control and firmware tools."""
 
 import argparse
 import tkinter as tk
@@ -12,7 +12,7 @@ from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
 
 
-TITLE = "M9XDT | SPE Firmware Editor v4.6.5 Pre-release"
+TITLE = "M9XDT AmpSuite v4.6.6 Pre-release"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -108,7 +108,7 @@ def app(*, smoke_test=False):
                     font=("Segoe UI Semibold", 8), padding=(0, 1))
 
     install_rounded_styles(root, style)
-    shell = AppShell(root, "v4.6.5 PRE-RELEASE")
+    shell = AppShell(root, "AmpSuite v4.6.6 PRE-RELEASE")
     notebook = shell.deck
     monitor = Monitor(notebook)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
@@ -120,7 +120,7 @@ def app(*, smoke_test=False):
     for heading, detail in GUIDE:
         ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(10, 3))
         ttk.Label(howto, text=detail, wraplength=735, justify="left").pack(anchor="w")
-    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.6.5/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
+    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.6.6/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
     ttk.Button(howto, text="SPE downloads and support", command=lambda: webbrowser.open(SPE_SUPPORT)).pack(anchor="w", pady=16)
 
     catalogue = ttk.Frame(notebook, padding=16)
@@ -150,7 +150,8 @@ def app(*, smoke_test=False):
     ttk.Label(about, text=TITLE, style="Title.TLabel").pack(anchor="w")
     for paragraph in (
         COPYRIGHT,
-        "Created by Craig Magee (M9XDT). An independent tool for local SPE firmware analysis and editing.",
+        "Amplifier monitoring, control, diagnostics and firmware tools.",
+        "Created by Craig Magee (M9XDT). Independent software for SPE Expert amplifiers; not affiliated with or endorsed by SPE / Expert.",
         "SPE firmware, software and marks remain the property of their respective owners.",
     ):
         ttk.Label(about, text=paragraph, wraplength=720, justify="left").pack(anchor="w", pady=7)
@@ -158,6 +159,7 @@ def app(*, smoke_test=False):
                command=lambda: webbrowser.open(PAYPAL)).pack(anchor="w", pady=(10, 0))
     shell.build_navigation(settings_command=monitor.open_settings)
     if smoke_test:
+        assert root.title() == TITLE and "AmpSuite" in TITLE, "AmpSuite branding expected"
         assert notebook.current is monitor.panel, "Live amplifier must be the startup page"
         assert monitor.settings.state() == "withdrawn", "Settings must start hidden"
         shell.start()
