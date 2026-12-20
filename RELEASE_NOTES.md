@@ -1,30 +1,28 @@
-# M9XDT AmpSuite v4.6.7 Pre-release
+# M9XDT AmpSuite 4.7
 
-- Native desktop package targets for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel.
-- Platform-appropriate fonts, serial device labels and native macOS preference storage, preserving existing preferences.
-- Read-only family compatibility summary for PK1–PK5, including the number of different reviewed layouts. Exact-profile write validation is unchanged.
-- Platform packages run the same GUI and regression checks. macOS development bundles are not Developer ID signed or notarized; real amplifier testing is outstanding.
+20 December 2026 · Windows x64
 
-- **New name: M9XDT AmpSuite.** Independent amplifier monitoring, control, diagnostics and firmware tools.
-- App title, navigation branding, About page, executable and download package use the new name. Existing features, repository URL and appearance preferences are unchanged.
-- Not affiliated with or endorsed by SPE / Expert.
+Download **M9XDT-AmpSuite-v4.7-Windows-x64.zip** below, extract it and start **M9XDT-AmpSuite-v4.7.exe**. No separate Python installation is required. The build is unsigned. Use **F10** for the menu and **Settings → Connection** to choose a COM port or compatible LAN-UNIT.
 
-- The live dashboard has a discrete Connect/Disconnect button; all USB/serial and LAN address configuration lives under the auto-hiding top menu's Settings → Connection tab.
-- Settings is no longer a permanent dashboard control. Missing connection details open the Connection tab, and a serial port must be explicitly chosen.
-- Six domed, layered instrument-glass meter cards with metallic bezels, recessed digital readouts and needle shadows. Custom colours and wallpaper remain supported.
-- Corrected the button-row sizing and glyph-induced key clipping found in the previous preview.
-- Live amplifier is the default startup page, with rounded FCC-style control buttons.
-- Front-panel options, backlight, preview, colours, artwork and ATU/filter segment lookup are collected in a hidden Settings window.
-- Fixed excess menu borders and dismiss the unpinned menu after page selection.
-- Additional documented band and manual L/C keys and confirmed power-off control. Tune/AUX shortcuts hand off to SPE's LAN web panel when disconnected; remote power-on is not implemented.
-- Modern FCC-inspired dark application shell with an auto-hiding navigation bar. Hover at the top edge or press F10 to reveal it after the five-second timeout.
-- Optional pinned menu and F11 full-screen mode, Esc/F11 to exit.
-- The experimental firmware editing warning is confined to the Firmware editor page.
-- Original analogue or segmented-bar dashboard. Customize each meter's needle/accent and peak-drag colour, the face tint and optional background image.
-- Two-second sampled peak drag, three-second sampled average and sample-peak (PEP proxy) power views. A sample maximum is not measured RF PEP.
-- Locally saved appearance preferences, including original image path and image strength.
-- Separate predistortion compatibility research (PREDISTORTION.md).
+## What’s new since 4.5
 
-All v4.6.2 connection, control, segment and preview features remain. Select the package for your operating system and CPU. Windows: extract the ZIP and run M9XDT-AmpSuite-v4.6.7.exe. Linux: extract the tar.gz and run the bundled executable. macOS: extract the ZIP for your architecture. The executable is unsigned. No firmware or proprietary SPE application assets are included.
+- The live front panel brings together six customisable meters, USB or LAN-UNIT connections and supported amplifier controls. Use the offline meter preview to explore the display.
+- The ATU and filter table can follow a local rigctld frequency or accept a manual entry in kHz. You can export the segments to CSV.
 
-v4.5 remains stable. Physical amplifier and LAN-UNIT testing is outstanding, including Taurus status compatibility. No predistortion algorithm, RF keying or firmware transfer is performed by this update.
+- An unfamiliar version can open for editing when the program finds one complete, recognised pair of CAT and operating tables. Neither the revision text nor a fixed address is required. The header distinguishes **KNOWN**, **AUTO** and **READ ONLY**.
+- The original 2011 Expert 2K-FA PK1 format is supported. The 2015 PK2 profile now uses its actual six-block first bank. The June 2026 PK1–PK4 rows include their complete slot and filter headers. PK5 now includes 172 rows.
+- The ZIP selector can read a collection, including one nested ZIP level, without extracting firmware to disk. RARs require separate extraction.
+- Enter a frequency in kHz to check the CAT ID, operating band, ATU slot and filter ID. The editor reports multiple slot matches. Diagnostics reflect the last validated copy.
+- **11 m split preset** selects a 26.001 MHz start for 10 m operating rows and a 27.900 MHz CAT transition on the next application of the preset. The standard preset remains the default. Neither changes LCD labels.
+- The optional repair prompt recognises three early experimental files with a shared 26.000 MHz boundary. It corrects only the 10 m lower edges in memory.
+- The M9XDT startup animation has an AmpSuite footer, skip controls and a replay option under About & Donate.
+
+## Tested coverage
+
+Offline tests covered **41 files across 32 family/revision combinations** and **82 synthetic variants**. The PK5 evidence is from one real revision. Support for future layouts depends on the table checks. The simulated 22_10_24_A_V3 display still reads 10 m at 27.555 MHz.
+
+The editor saves a new local copy. Firmware transfer remains separate. No SPE firmware is bundled. Hardware, RF and update acceptance have not been tested. Independent experimental software, provided without warranty. Use at your own risk.
+
+[User guide](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/README.md) · [Offline test results](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/docs/VERIFICATION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
+
+73, Craig M9XDT

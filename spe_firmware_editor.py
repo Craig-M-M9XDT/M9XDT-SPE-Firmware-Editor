@@ -11,9 +11,10 @@ from app_shell import AppShell
 from rounded_controls import install_rounded_styles
 from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
+from startup import Intro
 
 
-TITLE = "M9XDT AmpSuite v4.6.7 Pre-release"
+TITLE = "M9XDT AmpSuite v4.7"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -24,19 +25,19 @@ EXPERIMENTAL = (
     "Nothing in this notice excludes liability that cannot lawfully be excluded."
 )
 GUIDE = (
-    ("Predistortion", "PureSignal and SmartSignal run in a compatible exciter using a suitable RF feedback path. SPE 1.5K-FA third series and 1.5K-FA Taurus have documented sample outputs. This app currently reads scalar SPE telemetry. See the research note for supported equipment."),
     ("Navigation", "The menu hides after five seconds away from it. Hover at the top edge or press F10 to show it. F11 opens or exits full screen, and Pin menu keeps navigation visible."),
-    ("Open a local package", "Keep a separate copy of your original. Open a PK file or a ZIP containing one SPE package."),
-    ("Check the identified release", "Confirm the amplifier model, hardware series and firmware revision. Read-only files are available for inspection in Diagnostics."),
-    ("Apply the continuous HF preset", "Apply the preset or enter band edges in inclusive kHz. Validate to check the ranges, checksums and firmware profile."),
+    ("Open a local package", "Keep your original. Open PK1–PK5 or select a package inside a ZIP. Esc skips the startup animation."),
+    ("Check the identified release", "Known identifies a catalogued layout. Auto matches table structure only. Confirm the hardware and revision independently. Ambiguous or damaged tables stay read-only."),
+    ("Apply the continuous HF preset", "Choose the standard preset or the split option, then apply. Split starts the 10 m operating rows at 26.001 MHz and CAT ID 09 at 27.900 MHz. The amp keeps its existing labels."),
     ("Save an experimental copy", "Save to a new filename. The editor verifies the bytes it wrote. That check cannot establish how an amplifier will behave."),
     ("Live amplifier front panel", "Open the top menu (F10) and Settings → Connection. Select USB or the SPE LAN-UNIT, close Settings and press Connect. Settings also contains the meter preferences, offline preview, and ATU/filter segment table."),
     ("Use SPE’s own update utility separately", "Consult SPE for firmware and update procedures for your exact amplifier. Check the permitted frequency range and equipment limits before transmitting."),
 )
 
 
-def app(*, smoke_test=False):
+def app(*, smoke_test=False, skip_intro=False):
     root = tk.Tk()
+    root.withdraw()
     root.title(TITLE)
     root.geometry(f"{min(1160, root.winfo_screenwidth()-60)}x{min(830, root.winfo_screenheight()-90)}")
     root.minsize(min(960, root.winfo_screenwidth()-60), min(680, root.winfo_screenheight()-90))
@@ -109,7 +110,7 @@ def app(*, smoke_test=False):
                     font=ui_font(8, semibold=True), padding=(0, 1))
 
     install_rounded_styles(root, style)
-    shell = AppShell(root, "AmpSuite v4.6.7 PRE-RELEASE")
+    shell = AppShell(root, "AmpSuite v4.7")
     notebook = shell.deck
     monitor = Monitor(notebook)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
@@ -121,7 +122,7 @@ def app(*, smoke_test=False):
     for heading, detail in GUIDE:
         ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(10, 3))
         ttk.Label(howto, text=detail, wraplength=735, justify="left").pack(anchor="w")
-    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.6.7/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
+    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
     ttk.Button(howto, text="SPE downloads and support", command=lambda: webbrowser.open(SPE_SUPPORT)).pack(anchor="w", pady=16)
 
     catalogue = ttk.Frame(notebook, padding=16)
@@ -142,7 +143,7 @@ def app(*, smoke_test=False):
     horizontal.grid(row=1, column=0, sticky="ew")
     for entry in catalog_entries():
         filename = entry["filename"]
-        support = "Read-only" if filename == "17_05_11_A.pk1" else "Editable offline"
+        support = "Check on open"
         listing.insert("end", f"{filename:<44} {support}\n{entry['sha256']}\n\n")
     listing.configure(state="disabled")
 
@@ -151,26 +152,47 @@ def app(*, smoke_test=False):
     ttk.Label(about, text=TITLE, style="Title.TLabel").pack(anchor="w")
     for paragraph in (
         COPYRIGHT,
+        EXPERIMENTAL,
         "Amplifier monitoring, control, diagnostics and firmware tools.",
-        "Created by Craig Magee (M9XDT). Independent software for SPE Expert amplifiers; not affiliated with or endorsed by SPE / Expert.",
+        "Created by Craig Magee (M9XDT). Independent software for SPE Expert amplifiers. SPE / Expert has no affiliation with this project.",
         "SPE firmware, software and marks remain the property of their respective owners.",
     ):
         ttk.Label(about, text=paragraph, wraplength=720, justify="left").pack(anchor="w", pady=7)
     ttk.Button(about, text="Donate via PayPal", style="Accent.TButton",
                command=lambda: webbrowser.open(PAYPAL)).pack(anchor="w", pady=(10, 0))
+    def play_intro():
+        def done(intro):
+            if intro.result == "unavailable":
+                messagebox.showwarning(TITLE, "The intro could not be loaded.", parent=root)
+        Intro(root, done).start()
+
+    ttk.Button(about, text="Replay M9XDT intro", command=play_intro).pack(anchor="w", pady=(10, 0))
     shell.build_navigation(settings_command=monitor.open_settings)
+
+    def begin(_intro=None):
+        root.deiconify()
+        shell.start()
+
     if smoke_test:
         assert root.title() == TITLE and "AmpSuite" in TITLE, "AmpSuite branding expected"
         assert notebook.current is monitor.panel, "Live amplifier must be the startup page"
         assert monitor.settings.state() == "withdrawn", "Settings must start hidden"
-        shell.start()
+        intro = Intro(root, begin)
+        intro.start()
+        assert intro.frames >= 1, "Failed to render intro"
+        intro.skip()
+        assert intro.result == "skipped"
         root.after(350, root.destroy)
+    elif skip_intro:
+        begin()
     else:
-        shell.start()
+        root.after_idle(lambda: Intro(root, begin).start())
     root.mainloop()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gui-smoke-test", action="store_true")
-    app(smoke_test=parser.parse_args().gui_smoke_test)
+    parser.add_argument("--no-intro", action="store_true", help="Open the front panel immediately")
+    args = parser.parse_args()
+    app(smoke_test=args.gui_smoke_test, skip_intro=args.no_intro)

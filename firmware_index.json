@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "generated_for": "M9XDT SPE Firmware Editor v4.5",
+  "generated_for": "M9XDT AmpSuite v4.7",
   "scope": "Recovered SPE packages catalogued from the supplied project and local archives, updated 2026-12-19.",
-  "verification_policy": "A listed file is editable only when runtime container checksums and its normalised fingerprint match a verified editing profile. Index membership never bypasses that gate.",
+  "verification_policy": "The catalogue identifies known files. Every edit requires valid framing, checksums, a unique supported layout, ordered ranges and a byte-identical rebuild.",
   "packages": [
     {"filename":"02_05_24_A_T.pk4","sha256":"3bbf95a263b8a78603d23504011eaa3591b485be62f7a9899bb98b857ef8a558","source_class":"stock-candidate","provenance":"Owner-supplied Taurus PK4 reference; offline package and table verification; hardware acceptance untested"},
     {"filename":"28_03_25_A_T.pk4","sha256":"c2e84856f764b6363c2a01e53c96702cd09302c254288f44f01b165b83f1bb81","source_class":"stock-candidate","provenance":"Owner-supplied Taurus PK4 reference; offline package and table verification; hardware acceptance untested"},

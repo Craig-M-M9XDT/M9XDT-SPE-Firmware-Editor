@@ -1,16 +1,15 @@
-"""Verified SPE package analysis and guarded band-table editing.
+"""SPE package analysis and offline CAT / operating table editing.
 
-Editing is enabled only when a package passes its container checksums and its
-normalised (frequency fields removed) fingerprint matches an independently
-reviewed profile. Unknown layouts remain available for read-only diagnostics.
-This module never communicates with an amplifier or launches an updater.
+Keep the exact profile library and recognise the same table formats at other
+addresses. A layout match describes data structure only, never device suitability.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 import hashlib
+import io
 import json
 import re
 import struct
@@ -61,9 +60,11 @@ class EditingProfile:
     reversed_hold_ranges: bool = False
     allowed_subband_overlaps: tuple[tuple[int, int], ...] = ()
 
+    discovered: bool = False
+
     @property
     def width(self) -> int:
-        return 2 if self.row_size == 18 else 4
+        return 2 if self.row_size in (12, 18) else 4
 
     @property
     def label(self) -> str:
@@ -121,6 +122,10 @@ def _profile(
 
 
 PROFILES = (
+    _profile("Expert 2K-FA", "17_05_11_A", ".pk1", 28, 0x52E0, 10, 0x123F4, 12, 134, 11,
+             "9e300e695f8542b905d6f68d73661742e8092cec9820f78cf56f481bc7dfc818", first_bank_blocks=6, sub_band_offset=1,
+             sub_values_offset=4, sub_filter_offset=0,
+             validation="2011 compact rows. Inclusive edges may be shared within a band. No 60 m row."),
     _profile("Expert Taurus (PK4)", "02_05_24_A_T", ".pk4", 42, 0x61B8, 12, 0x1DD6C, 28, 155, 0,
              "7e9c75e4a91d0304b7ff572398100ae39a8776aa4c0369bb9b2fdce9da037cd6",
              validation="v4.4 preview: owner-supplied reference; seven-block first bank, independent offline table and checksum comparison. No amplifier or RF validation."),
@@ -146,7 +151,7 @@ PROFILES = (
     _profile("Expert 1.3K-FA", "09_11_21_C_V3", ".pk2", 41, 23948, 12, 120400, 28, 155, 0, "9b1be443ed97489d1502888402f0228bd70234171daac5432b0ce27e1aafd722"),
     _profile("Expert 1.5K-FA", "13_05_21_A", ".pk3", 40, 23184, 12, 113424, 28, 155, 0, "4adc2a1b6b8a8cdaa857718081f7d7df2bd51b4be4f17d2f6b95261db89f8423"),
     _profile("Expert 2K-FA", "13_08_20_D", ".pk1", 35, 22588, 11, 98404, 18, 154, 11, "44b90cffe3e840da86fad827706c3d0af95a0e940f916db1a369efa7c5731bfa"),
-    _profile("Expert 1.3K-FA", "14_10_15_A_15s", ".pk2", 33, 21996, 12, 87928, 28, 155, 0, "2507384a6c82f438c0da7d1a065f394917d91db2b374021f3505ea17692c439e"),
+    _profile("Expert 1.3K-FA", "14_10_15_A_15s", ".pk2", 33, 21996, 12, 92024, 28, 155, 0, "2507384a6c82f438c0da7d1a065f394917d91db2b374021f3505ea17692c439e", first_bank_blocks=6),
     _profile("Expert 1.3K-FA", "15_04_26_A_V3", ".pk2", 42, 25436, 12, 123136, 28, 155, 0, "fe33e5bf4d3a74c7154fa96cbd10e76aa3bfce2f01497cfec3b0764e4abec914"),
     _profile("Expert 1.5K-FA", "18_10_21_B_V3", ".pk3", 41, 23948, 12, 119560, 28, 155, 0, "27443ed211f33639a153c82a24322e4760c49873e599b1c590c4b89392484f6c"),
     _profile("Expert 1.3K-FA", "19_09_23_A_V3", ".pk2", 42, 24632, 12, 122132, 28, 155, 0, "ff303649bbc7f012a5c7a3d5bf50a052e798bb58f806085342c0d8972a47b2ba"),
@@ -179,15 +184,12 @@ PROFILES = (
         36,
         22792,
         11,
-        100202,
+        100196,
         18,
         154,
         11,
         "4eeec97bd219315d9afa64ebc0b196b8dd1c729a88f6b3c91a066a7527a5008e",
-        "v4.4 profile: package checksums, CAT/sub-band mappings, normalized fingerprint and offline edit/reopen passed.",
-        sub_band_offset=0,
-        sub_values_offset=4,
-        sub_filter_offset=16,
+        "June 2026 mapping with all rows and complete row headers.",
     ),
     _profile(
         "Expert 1.3K-FA",
@@ -196,14 +198,12 @@ PROFILES = (
         42,
         25436,
         12,
-        123150,
+        123144,
         28,
         155,
         0,
         "16021a09612b247c67f553e0db284018c61e297bb40e27dae7906765d086c997",
-        "v4.4 profile: package checksums, revised sub-band mapping, normalized fingerprint and offline edit/reopen passed.",
-        sub_band_offset=0,
-        sub_values_offset=6,
+        "June 2026 mapping with the complete row header, slot and filter.",
     ),
     _profile(
         "Expert 1.5K-FA",
@@ -212,14 +212,12 @@ PROFILES = (
         42,
         25436,
         12,
-        123150,
+        123144,
         28,
         155,
         0,
         "16021a09612b247c67f553e0db284018c61e297bb40e27dae7906765d086c997",
-        "v4.4 profile: package checksums, revised sub-band mapping, normalized fingerprint and offline edit/reopen passed.",
-        sub_band_offset=0,
-        sub_values_offset=6,
+        "June 2026 mapping with the complete row header, slot and filter.",
     ),
     _profile(
         "SPE PK4 package",
@@ -228,14 +226,12 @@ PROFILES = (
         43,
         25452,
         12,
-        125270,
+        125264,
         28,
         155,
         0,
         "29f7c9b120707ac4a112b58dc7ad002f27b6a442a3cf5db587ccff8d5aec7deb",
-        "v4.4 profile: package checksums, revised sub-band mapping, normalized fingerprint and offline edit/reopen passed.",
-        sub_band_offset=0,
-        sub_values_offset=6,
+        "June 2026 mapping with the complete row header, slot and filter.",
     ),
     _profile(
         "SPE PK5 package",
@@ -246,10 +242,10 @@ PROFILES = (
         12,
         124892,
         28,
-        155,
+        172,
         0,
-        "efa93ef1c7e41f67623c4607c1317c37ad69bd4886a3de380e6ac4c24c7a7efc",
-        "v4.4 profile: package checksums, CAT/sub-band mappings, normalized fingerprint and offline edit/reopen passed.",
+        "9812f86e41dbf7fd3dd29df32151201c18d76b58703557054577a6eb1401d0ca",
+        "June 2026 mapping with all rows and complete row headers.",
         reversed_hold_ranges=True,
         allowed_subband_overlaps=((134, 135),),
     ),
@@ -386,15 +382,16 @@ def _read_cat(data: bytes | bytearray, profile: EditingProfile) -> list[Frequenc
 def _read_sub(data: bytes | bytearray, profile: EditingProfile) -> list[FrequencyRow]:
     rows = []
     width = profile.width
+    header_width = 1 if profile.row_size == 12 else 2
     for index in range(profile.active_rows):
         base = profile.sub_offset + index * profile.row_size
         values = base + profile.sub_value_offset
         rows.append(
             FrequencyRow(
                 offset=values,
-                band=_read_table(data, profile, 2, base + profile.sub_band_offset, 2),
+                band=_read_table(data, profile, 2, base + profile.sub_band_offset, header_width),
                 slot=_read_table(data, profile, 2, base + 2, 2),
-                filter=_read_table(data, profile, 2, base + profile.sub_filter_offset, 2),
+                filter=_read_table(data, profile, 2, base + profile.sub_filter_offset, header_width),
                 low=_read_table(data, profile, 2, values, width),
                 high=_read_table(data, profile, 2, values + width, width),
                 hold_low=_read_table(data, profile, 2, values + width * 2, width),
@@ -437,7 +434,6 @@ def family_compatibility(extension: str, blocks: int | None = None) -> dict:
     """Read-only summary of layout variation within a package extension.
 
     A matching extension or block count is not an authorization to write.
-    This diagnostic deliberately leaves the existing fingerprint gate alone.
     """
     profiles = [p for p in PROFILES if p.extension == extension.lower()]
     layouts = {
@@ -453,9 +449,155 @@ def family_compatibility(extension: str, blocks: int | None = None) -> dict:
         "distinct_cat_table_locations": len({p.cat_offset for p in profiles}),
         "distinct_subtable_locations": len({p.sub_offset for p in profiles}),
         "known_block_count": blocks is not None and any(p.blocks == blocks for p in profiles),
-        "requires_exact_verified_profile": True,
+        "requires_exact_verified_profile": False,
+        "supports_table_detection": bool(profiles),
         "note": "Extension and framing alone cannot establish model/revision or editing compatibility.",
     }
+
+
+# Each hash covers the entire ordered sequence of operating row headers.
+# These identify tuner slots, filters, band numbers, indices and padding.
+# They deliberately exclude operating/hold edges, code, dates and addresses.
+# Both 28-byte formats end in an additional read-only row.
+_HEADER_DIGESTS = {
+    (12, 134): "300140f6172048fcba56fa787eec5cd823de4d46cd88723d4fd427f030af321a",
+    (18, 154): "7869c187cf70ff7b02ab26e3528b89f538330317ab02ba51f2af99228d5e9dea",
+    (28, 155): "6c678f204dd1e85dbcaa69ec708413a2c56475db6121f3ea0af03b7f5ba69c62",
+    (28, 172): "446c749f92aded8a8d94ac7d23b4d66eb2d3e6961ee1d915314c0e3f065bcd5f",
+}
+
+
+def _banks(data, blocks):
+    """Separate bank-relative payloads, checking the addresses outside block sums."""
+    tags = data[5::STRIDE]
+    n = tags.find(b"\x00")
+    if not (1 <= n < blocks and n <= 64 and blocks - n <= 255):
+        raise ValueError("Unsupported package bank boundaries.")
+    expected = bytes(range(0x40, 0x40 + n)) + bytes(range(blocks - n)) + b"\xff"
+    if tags != expected:
+        raise ValueError("Missing, duplicated or out-of-order block markers.")
+    if data[6:262] != b"\xff" * 256:
+        raise ValueError("Unrecognised first-bank reserved area.")
+    flat = b"".join(data[block_offset(i):block_offset(i)+BLOCK_SIZE] for i in range(blocks))
+    return n, flat[:n*BLOCK_SIZE], flat[n*BLOCK_SIZE:]
+
+
+def _header(size, index):
+    if size == 12:
+        return struct.pack("<BBH", 6, 0, index)
+    if size == 18:
+        return struct.pack("<5H", 0, index, 6, 0, index)
+    return struct.pack("<4HI", 0, index, 0, 0, index)
+
+
+def _locate_tables(first, second):
+    # Find the common prefix even if another table has a different format.
+    # Refuse to choose between two apparent copies or guess a continuation.
+    cat_prefix = b"".join(b".{4}" + bytes([i, 0]) for i in range(1, 11))
+    cat = [m.start() for m in re.finditer(b"(?=" + cat_prefix + b")", first, re.S)]
+    if len(cat) != 1 or cat[0] % 2:
+        raise ValueError(f"Expected one aligned CAT table. Found {len(cat)} candidates.")
+    pos = cat[0]
+    tail = first[pos+60:pos+72]
+    count = 11 if tail[4:6] == b"\x0b\x00" else 10
+    if tail[4:6] == b"\x00\x00" and tail[10:12] == b"\x0a\x00":
+        count = 12
+    starts = []
+    for size in (12, 18, 28):
+        gap = b".{16}" if size == 28 else b".{8}"
+        signature = gap.join(re.escape(_header(size, i)) for i in range(3))
+        for m in re.finditer(b"(?=" + signature + b")", second, re.S):
+            starts.append((m.start(), size))
+            if len(starts) > 1:
+                raise ValueError("Multiple operating tables found. Cannot select a unique table.")
+    if not starts:
+        raise ValueError("No supported operating table header was found.")
+    base, size = starts[0]
+    if base % (4 if size == 28 else 2):
+        raise ValueError("Unexpected operating table alignment.")
+    header_len = len(_header(size, 0))
+    end_marker = b"\xff\xff\xff\xff" if size == 12 else b"\xff\x00\xff\xff"
+    for (stride, rows), expected in _HEADER_DIGESTS.items():
+        end = base + size * rows
+        if size != stride or second[end:end+4] != end_marker:
+            continue
+        headers = b"".join(second[a:a+header_len] for a in range(base, end, size))
+        if hashlib.sha256(headers).hexdigest() == expected:
+            return pos, count, base, size, rows
+    raise ValueError("Unrecognised row sequence, filter, slot, band identifier or end marker.")
+
+
+def _identify(data, result):
+    ext = result["extension"]
+    if ext not in {p.extension for p in PROFILES}:
+        raise ValueError("Choose an original .pk1, .pk2, .pk3, .pk4 or .pk5 file.")
+    blocks = result["container"]["blocks"]
+    first_count, first, second = _banks(data, blocks)
+    cat, count, sub, size, rows = _locate_tables(first, second)
+    result["table_scan"] = {
+        "address_basis": "Offsets in each bank with packet framing removed",
+        "first_bank_blocks": first_count, "cat_offset": cat, "cat_rows": count,
+        "operating_offset": sub, "operating_rows": rows, "row_bytes": size,
+        "ordered_header_sha256": _HEADER_DIGESTS[size, rows],
+    }
+    choices = [p for p in PROFILES if p.extension == ext and
+               (p.cat_count, p.row_size, p.active_rows) == (count, size, rows)]
+    if not choices:
+        raise ValueError("CAT and operating formats do not agree with this file extension.")
+    # Set the bounds from the scan, never from the filename or a different release.
+    prototype = replace(choices[0], blocks=blocks, first_bank_blocks=first_count,
+                        cat_offset=cat, sub_offset=sub)
+    actual = normalized_fingerprint(data, prototype)
+    verified = []
+    for p in PROFILES:
+        if (p.blocks, p.first_bank_blocks, p.cat_offset, p.cat_count, p.sub_offset,
+            p.row_size, p.active_rows) != (blocks, first_count, cat, count, sub, size, rows):
+            continue
+        matched = actual == p.fingerprint
+        result["candidate_profiles"].append({
+            "profile": p.label, "extension": p.extension, "expected_fingerprint": p.fingerprint,
+            "actual_fingerprint": actual, "match": matched,
+        })
+        if matched:
+            verified.append(p)
+    if verified:
+        result["matching_extensions"] = sorted({p.extension for p in verified})
+        for p in verified:
+            if p.extension == ext:
+                return p
+        raise ValueError("This known payload belongs to another extension. Check the original filename.")
+    # Report an embedded label for convenience only. This fingerprint belongs
+    # to this particular input and binds subsequent edits to its other bytes.
+    release = next((r for r in result["revision_identifiers"] if re.fullmatch(
+        r"\d{2}_\d{2}_\d{2}_[A-Z](?:_[A-Z0-9]+)*(?:/[A-Za-z0-9]+)?", r)), "undated")
+    return replace(prototype, family="SPE " + ext[1:].upper(), release=release,
+                   discovered=True, fingerprint=actual,
+                   validation="Automatically located tables. No catalogued whole-layout match.")
+
+
+# Early experimental files have one kHz claimed by two adjacent bands.
+# Offer an explicit repair only on these exact owner-supplied copies.
+_EARLY_OVERLAPS = {
+    "bad866e384e885972017fc0b6b1f932a0364db9cd21a6d72170addf24bdf4952",
+    "708b3681affbc6e044e92a108e3578c58e63313a860e0ad04421d9c8ddd01e9e",
+    "51c7c49d332365c703bf61057c005f9fc53cf1466458102963d37a84ae9eb570",
+}
+
+
+def repair_early_overlap(data, filename):
+    """Return a new in-memory copy only on an explicit repair request."""
+    report = analyze_bytes(data, filename)
+    if not report.get("repair_available"):
+        raise ValueError("No recognised 26.000 MHz overlap to repair.")
+    profile = _identify(data, report)
+    image = FirmwareImage(data, filename, profile)
+    cat, row = image.cat_for(8)[0], image.sub_for(8)[0]
+    if (cat.low, row.low, row.hold_low) != (26000, 26000, 26001):
+        raise ValueError("Unexpected shared edge.")
+    image.set_band(8, 26001, cat.high, 26001, image.sub_for(8)[-1].high)
+    repaired = image.build()
+    FirmwareImage.load_bytes(repaired, filename)
+    return repaired
 
 
 def analyze_bytes(data: bytes, filename: str) -> dict:
@@ -472,68 +614,39 @@ def analyze_bytes(data: bytes, filename: str) -> dict:
         "family_compatibility": family_compatibility(Path(filename).suffix, structure["blocks"]),
         "editing_allowed": False,
         "status": "invalid-package",
-        "diagnostic": "Package framing or checksums are invalid; editing is blocked.",
+        "diagnostic": "Invalid framing or checksums. Editing is blocked.",
         "profile": None,
         "candidate_profiles": [],
         "source_class": _index_by_hash().get(digest, {}).get("source_class", "external-file"),
     }
-    if not (
-        structure["header_valid"]
-        and structure["framing_valid"]
-        and structure["block_checksums_valid"]
-        and structure["package_checksum_valid"]
-    ):
+    if not all(structure[k] for k in ("header_valid", "framing_valid",
+                                      "block_checksums_valid", "package_checksum_valid")):
         return result
-    extension = result["extension"]
-    candidates = [
-        profile
-        for profile in PROFILES
-        if profile.extension == extension and profile.blocks == structure["blocks"]
-    ]
-    for profile in candidates:
-        try:
-            actual = normalized_fingerprint(data, profile)
-            matched = actual == profile.fingerprint
-            result["candidate_profiles"].append(
-                {
-                    "profile": profile.label,
-                    "table_offsets": {"cat": profile.cat_offset, "sub": profile.sub_offset},
-                    "expected_fingerprint": profile.fingerprint,
-                    "actual_fingerprint": actual,
-                    "match": matched,
-                }
-            )
-            if matched:
-                result.update(
-                    editing_allowed=True,
-                    status="verified-editing-profile",
-                    diagnostic="Container checksums, extension, block count, table layout and normalised fingerprint all match the verified profile.",
-                    profile=asdict(profile) | {"width": profile.width, "label": profile.label},
-                    declared_frequency_khz=declared_frequencies(data, profile),
-                )
-                return result
-        except (IndexError, OverflowError, struct.error, ValueError) as exc:
-            result["candidate_profiles"].append(
-                {"profile": profile.label, "match": False, "error": str(exc)}
-            )
-    if digest == "ad0bf68bb74e1105588b9aba76517e4171505acb86bab9e2ad1aad3cbbb11106":
-        result.update(
-            status="read-only-unverified-layout",
-            diagnostic=(
-                "17_05_11_A has valid PK1 framing and checksums, but its 12-byte legacy sub-band rows "
-                "do not match the later verified 18-byte 2K-FA layout. Only one recovered sample is "
-                "available, so the band mapping and safe edit boundaries are not independently established."
-            ),
-        )
-    else:
-        result.update(
-            status="read-only-no-verified-profile",
-            diagnostic=(
-                "The package is structurally valid, but no exact verified editing profile matches its "
-                "extension, block count, offsets and normalised fingerprint. Verification gate retained."
-            ),
-        )
+    try:
+        profile = _identify(data, result)
+        image = FirmwareImage(data, filename, profile)
+        if digest in _EARLY_OVERLAPS and not profile.discovered:
+            result.update(status="read-only-shared-edge", repair_available=True,
+                          diagnostic="Early edit assigns 26.000 MHz to both 12 m and 10 m.",
+                          declared_frequency_khz=declared_frequencies(data, profile))
+            return result
+        if image.build() != data:
+            raise ValueError("Rebuilding without edits changed the package.")
+    except (IndexError, OverflowError, struct.error, ValueError) as exc:
+        result.update(status="read-only-layout", diagnostic=str(exc))
+        return result
+    result.update(
+        editing_allowed=True,
+        status="auto-detected-layout" if profile.discovered else "verified-editing-profile",
+        diagnostic=("Automatic layout match. Confirm the model and revision independently."
+                    if profile.discovered else "Known profile matched the normalised package."),
+        checks={"unique_tables": True, "all_row_headers": True, "range_checks": True,
+                "unchanged_rebuild_identical": True},
+        profile=asdict(profile) | {"width": profile.width, "label": profile.label},
+        declared_frequency_khz=declared_frequencies(data, profile),
+    )
     return result
+
 
 
 def declared_frequencies(data: bytes, profile: EditingProfile) -> list[dict]:
@@ -569,7 +682,7 @@ class FirmwareImage:
         report = analyze_bytes(data, filename)
         if not report["editing_allowed"]:
             raise ValueError(f"{report['diagnostic']} SHA-256 {report['sha256']}")
-        profile = next(p for p in PROFILES if p.label == report["profile"]["label"])
+        profile = EditingProfile(**{k: report["profile"][k] for k in EditingProfile.__dataclass_fields__})
         return cls(data, filename, profile)
 
     @classmethod
@@ -582,6 +695,13 @@ class FirmwareImage:
 
     def sub_for(self, band: int) -> list[FrequencyRow]:
         return [row for row in self.sub if row.band == band]
+
+    def lookup(self, khz):
+        """Query inclusive stored edges. Keep ambiguous tuner matches visible."""
+        ids = sorted({self.source[self.profile.table_offset(1, r.offset+4)]
+                      for r in self.cat if r.low <= khz <= r.high})
+        segments = [r for r in self.sub if r.low <= khz <= r.high]
+        return ids, segments
 
     @staticmethod
     def _check_range(low: int, high: int, label: str) -> None:
@@ -615,7 +735,8 @@ class FirmwareImage:
 
     def continuous_hf(self, crossover: int = 27000) -> None:
         ranges = []
-        for band in HF_ORDER:
+        order = [b for b in HF_ORDER if b != 10 or self.profile.cat_count != 10]
+        for band in order:
             rows = self.sub_for(band)
             if not rows:
                 raise ValueError(f"{BANDS[band]} is absent from this profile.")
@@ -623,13 +744,34 @@ class FirmwareImage:
         ranges[0][0] = 1800
         ranges[-1][1] = 29999
         for index in range(len(ranges) - 1):
-            edge = crossover if HF_ORDER[index] == 7 else (ranges[index][1] + ranges[index + 1][0]) // 2
+            edge = crossover if order[index] == 7 else (ranges[index][1] + ranges[index + 1][0]) // 2
             ranges[index][1] = edge
             ranges[index + 1][0] = edge + 1
-        for band, (low, high) in zip(HF_ORDER, ranges):
+        for band, (low, high) in zip(order, ranges):
             self.set_band(band, low, high, low, high)
 
+    def split_hf(self) -> None:
+        """Set separate operating and CAT boundaries, preserving the SPE IDs."""
+        self.continuous_hf(26000)
+        for row in self.cat_for(7):
+            row.high = 27899
+        for row in self.cat_for(8):
+            row.low = 27900
+
     def validate(self) -> None:
+        if self.profile.cat_count == 12:
+            a, b = self.cat[9], self.cat[11]
+            if (a.low, a.high) != (b.low, b.high):
+                raise ValueError("The two 6 m CAT entries disagree.")
+            tail = self.sub[-1]
+            if tail.band != 11 or not (65536 > tail.low > 0 and tail.low <= tail.high < 100000
+                                      and 0 < tail.hold_low <= tail.hold_high < 100000):
+                raise ValueError("Invalid additional operating row.")
+        order = [b for b in (*HF_ORDER, 9) if self.cat_for(b)]
+        for a, b in zip(order, order[1:]):
+            if (self.cat_for(a)[0].low >= self.cat_for(b)[0].low
+                    or self.sub_for(a)[-1].high >= self.sub_for(b)[0].low):
+                raise ValueError("Unexpected band order or overlap.")
         for row in self.cat:
             if 0 <= row.band <= 10:
                 self._check_range(row.low, row.high, f"{BANDS[row.band]} CAT")
@@ -644,7 +786,7 @@ class FirmwareImage:
         for index, row in active:
             self._check_range(row.low, row.high, f"Sub-band {index}")
             hold_low, hold_high = row.hold_low, row.hold_high
-            if self.profile.reversed_hold_ranges and hold_low > hold_high:
+            if self.profile.reversed_hold_ranges and 118 <= index <= 129 and hold_low > hold_high:
                 hold_low, hold_high = hold_high, hold_low
             self._check_range(hold_low, hold_high, f"Hold range {index}")
         for band in {row.band for _, row in active}:
@@ -655,8 +797,16 @@ class FirmwareImage:
         permitted = {tuple(sorted(pair)) for pair in self.profile.allowed_subband_overlaps}
         by_frequency = sorted(active, key=lambda item: item[1].low)
         for (left_index, left), (right_index, right) in zip(by_frequency, by_frequency[1:]):
-            if left.high >= right.low and tuple(sorted((left_index, right_index))) not in permitted:
-                raise ValueError("Operating sub-bands overlap.")
+            if left.high < right.low:
+                continue
+            # The compact 2011 format shares inclusive within-band boundaries.
+            if (self.profile.row_size == 12 and left.band == right.band
+                    and right_index == left_index + 1 and left.high == right.low):
+                continue
+            # PK5 ships with just these two overlapping kHz. Never widen it.
+            if ((left_index, right_index) in permitted and (right.low, left.high) == (27998, 27999)):
+                continue
+            raise ValueError("Operating sub-bands overlap.")
 
     def build(self) -> bytes:
         self.validate()
@@ -680,7 +830,9 @@ class FirmwareImage:
         if not check["block_checksums_valid"] or not check["package_checksum_valid"]:
             raise ValueError("Output package checksum verification failed.")
         if normalized_fingerprint(bytes(output), self.profile) != self.profile.fingerprint:
-            raise ValueError("Output failed the verified profile structure check.")
+            raise ValueError("Output changed bytes outside the editable fields.")
+        if _read_cat(output, self.profile) != self.cat or _read_sub(output, self.profile) != self.sub:
+            raise ValueError("Encoded values did not match the requested table rows.")
         return bytes(output)
 
     def save_new(self, path: str | Path) -> str:
@@ -688,6 +840,10 @@ class FirmwareImage:
         if path.suffix.lower() != self.profile.extension:
             raise ValueError(f"Output filename must use {self.profile.extension}.")
         data = self.build()
+        # A changed package must still pass independent discovery before it
+        # leaves memory. Never truncate the input or a previous result.
+        if FirmwareImage.load_bytes(data, path.name).profile != self.profile:
+            raise ValueError("The edited layout could not be independently identified.")
         with path.open("xb") as handle:
             handle.write(data)
         saved = FirmwareImage.load(path)
@@ -703,30 +859,64 @@ def analyze_file(path: str | Path) -> dict:
     return analyze_bytes(path.read_bytes(), path.name)
 
 
-def read_user_package(path: str | Path) -> tuple[bytes, str]:
-    """Read one package from disk or a ZIP without extracting archive members."""
+def _read_collection(path):
+    """Bounded in-memory reading of PKs and one level of nested ZIPs."""
+    remaining = 4 * MAX_FILE_SIZE
+    files = []
+    extensions = {p.extension for p in PROFILES}
+    def visit(archive, prefix=""):
+        nonlocal remaining
+        if len(archive.infolist()) > 4096:
+            raise ValueError("Too many members in this ZIP.")
+        for member in archive.infolist():
+            name = Path(member.filename.replace(chr(92), "/"))
+            ext = name.suffix.lower()
+            nested = not prefix and ext == ".zip"
+            if (member.is_dir() or name.name.startswith("._") or
+                    (ext not in extensions and not nested)):
+                continue
+            if member.file_size > MAX_FILE_SIZE:
+                if nested:
+                    continue
+                raise ValueError("Package exceeds the 16 MiB inspection limit.")
+            remaining -= member.file_size
+            if remaining < 0 or len(files) >= 512:
+                raise ValueError("ZIP collection exceeds the inspection limit. Open a single PK.")
+            with archive.open(member) as handle:
+                data = handle.read(member.file_size + 1)
+            if len(data) != member.file_size:
+                raise ValueError("Inconsistent ZIP member size.")
+            if nested:
+                try:
+                    with zipfile.ZipFile(io.BytesIO(data)) as inner:
+                        visit(inner, str(name) + " / ")
+                except zipfile.BadZipFile:
+                    continue
+            else:
+                files.append((prefix + str(name), name.name, data))
+    if path.stat().st_size > MAX_FILE_SIZE * 2:
+        raise ValueError("ZIP exceeds the 32 MiB inspection limit.")
+    with zipfile.ZipFile(path) as archive:
+        visit(archive)
+    return sorted(files, key=lambda v: (Path(v[1]).suffix.lower(), v[1].lower()))
+
+
+def read_user_package(path: str | Path, choose=None) -> tuple[bytes, str] | None:
+    """Never silently pick the first image in a collection."""
     path = Path(path)
     if path.suffix.lower() == ".zip":
-        if path.stat().st_size > MAX_FILE_SIZE * 2:
-            raise ValueError("ZIP exceeds the 32 MiB inspection limit.")
-        with zipfile.ZipFile(path) as archive:
-            candidates = [member for member in archive.infolist()
-                          if not member.is_dir()
-                          and not Path(member.filename).name.startswith("._")
-                          and Path(member.filename).suffix.lower() in
-                          {".pk1", ".pk2", ".pk3", ".pk4", ".pk5"}]
-            if len(candidates) != 1:
-                raise ValueError("Choose a ZIP containing exactly one SPE package.")
-            member = candidates[0]
-            if member.file_size > MAX_FILE_SIZE:
-                raise ValueError("Package exceeds the 16 MiB inspection limit.")
-            with archive.open(member) as handle:
-                data = handle.read(MAX_FILE_SIZE + 1)
-            name = Path(member.filename).name
-    else:
-        with path.open("rb") as handle:
-            data = handle.read(MAX_FILE_SIZE + 1)
-        name = path.name
+        items = _read_collection(path)
+        if not items:
+            raise ValueError("No PK1–PK5 package found. Extract any RAR files separately.")
+        if len(items) != 1 and choose is None:
+            raise ValueError("Choose a ZIP containing exactly one SPE package.")
+        index = choose([item[0] for item in items]) if len(items) > 1 else 0
+        if index is None:
+            return None
+        _, name, data = items[index]
+        return data, name
+    with path.open("rb") as handle:
+        data = handle.read(MAX_FILE_SIZE + 1)
     if len(data) > MAX_FILE_SIZE:
         raise ValueError("Package exceeds the 16 MiB inspection limit.")
-    return data, name
+    return data, path.name

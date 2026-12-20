@@ -31,7 +31,8 @@ class EditorImportTests(unittest.TestCase):
                 self.assertTrue(meta["recognized_extension"])
                 self.assertGreater(meta["known_verified_profiles"], 0)
                 self.assertGreater(meta["distinct_reviewed_layouts"], 0)
-                self.assertTrue(meta["requires_exact_verified_profile"])
+                self.assertFalse(meta["requires_exact_verified_profile"])
+                self.assertTrue(meta["supports_table_detection"])
                 self.assertFalse(analyze_bytes(b"invalid", "unknown"+extension)["editing_allowed"])
         self.assertFalse(family_compatibility(".bin")["recognized_extension"])
         self.assertGreater(family_compatibility(".pk1")["distinct_reviewed_layouts"], 1)
@@ -41,7 +42,7 @@ class EditorImportTests(unittest.TestCase):
         self.assertEqual(len(entries), 35)
         self.assertEqual(len({entry["filename"] for entry in entries}), 35)
         self.assertEqual(len({entry["sha256"] for entry in entries}), 34)
-        self.assertEqual(len(PROFILES), 31)
+        self.assertEqual(len(PROFILES), 32)
         self.assertTrue(set(NEW_2K) <= {entry["filename"] for entry in entries})
         self.assertTrue(set(LATEST_PACKAGES) <= {entry["filename"] for entry in entries})
         self.assertTrue({
@@ -66,10 +67,10 @@ class EditorImportTests(unittest.TestCase):
     def test_latest_profiles_have_explicit_subtable_layouts(self):
         profiles = {(profile.extension, profile.release): profile for profile in PROFILES}
         expected = {
-            (".pk1", "08_06_26_A"): (0, 4, 16),
-            (".pk2", "08_06_26_A_V3"): (0, 6, 4),
-            (".pk3", "08_06_26_A_V3"): (0, 6, 4),
-            (".pk4", "08_06_26_A_T"): (0, 6, 4),
+            (".pk1", "08_06_26_A"): (6, 10, 4),
+            (".pk2", "08_06_26_A_V3"): (6, 12, 4),
+            (".pk3", "08_06_26_A_V3"): (6, 12, 4),
+            (".pk4", "08_06_26_A_T"): (6, 12, 4),
             (".pk5", "08_06_26_A"): (6, 12, 4),
         }
         for key, offsets in expected.items():
@@ -179,7 +180,7 @@ class EditorImportTests(unittest.TestCase):
                         self.assertEqual(edited[block_offset(i) - 1], original[block_offset(i) - 1])
                     for key in ("block_checksums_valid", "package_checksum_valid"):
                         self.assertTrue(check_package(edited)[key])
-                    # A repaired additive checksum does not override the fingerprint gate.
+                    # Block sums cannot validate a changed reserved region.
                     changed = bytearray(original)
                     pos = block_offset(0) + 32
                     changed[pos] ^= 1

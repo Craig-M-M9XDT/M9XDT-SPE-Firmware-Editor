@@ -334,7 +334,7 @@ class Monitor:
         self.rows = segment_rows(image)
         self.family = image.profile.family if image else ""
         self.package.configure(text=(f"{image.profile.label}   /   {len(self.rows)} segments"
-                                     if image else "Open a verified package in Firmware editor to see segments"))
+                                     if image else "Open a supported package in Firmware editor to see segments"))
         self.last_match = None
         for i, row in enumerate(self.rows):
             self.grid.insert("", "end", iid=str(i), values=row, tags=self.stripe(i))
