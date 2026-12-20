@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 from types import SimpleNamespace
 import unittest
+import time
 
 from live_amp import Monitor
 from legacy_editor import add_legacy_tab
@@ -81,13 +82,25 @@ class GuiTests(unittest.TestCase):
         self.root.geometry("1040x750")
         self.root.deiconify()
         self.notebook.select(m.panel)
-        self.root.update_idletasks()
+        m.views.select(m.front_panel)
+        deadline = time.monotonic()+2
+        # A mapped Tk window needs the platform's Map/Configure events,
+        # not only idle geometry calculations.
+        while time.monotonic() < deadline:
+            self.root.update()
+            if m.meters[0].winfo_width() > 150:
+                break
+            time.sleep(.04)
+        geometry = [(str(w), w.winfo_ismapped(), w.winfo_width(), w.winfo_height(),
+                     w.winfo_reqwidth(), w.winfo_reqheight()) for w in
+                    (self.root, self.notebook, m.panel, m.views, m.front_panel, m.meters[0])]
+
         m.endpoint = Endpoint("USB", "COM5")
         m.display(parse_status(frame(EXAMPLE.replace(b"S,R", b"O,T").replace(b"0000", b"0750"))), "")
         self.assertEqual(m.meters[0].reading.readout, "0.750 kW")
         self.assertTrue(m.meters[0].find_withtag("needle"))
-        self.assertGreater(m.meters[0].winfo_width(), 150)
-        self.assertGreater(m.meters[0].winfo_height(), 90)
+        self.assertGreater(m.meters[0].winfo_width(), 150, geometry)
+        self.assertGreater(m.meters[0].winfo_height(), 90, geometry)
         # A missing SWR must not look like a zero or display a needle.
         self.assertFalse(m.meters[1].find_withtag("needle"))
         m.endpoint = None

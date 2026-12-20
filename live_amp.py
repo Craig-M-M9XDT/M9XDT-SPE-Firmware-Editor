@@ -141,6 +141,7 @@ class Monitor:
         self.segments = ttk.Frame(self.views, padding=8)
         self.views.add(self.front_panel, text="Front panel")
         self.views.add(self.segments, text="ATU / filter segments")
+        self.views.select(self.front_panel)
         self.meter_demo = tk.BooleanVar(value=False)
         meter_tools = ttk.Frame(self.front_panel)
         meter_tools.pack(fill="x", pady=(0, 4))
