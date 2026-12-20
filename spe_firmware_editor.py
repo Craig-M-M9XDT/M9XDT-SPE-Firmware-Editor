@@ -2,6 +2,7 @@
 
 import argparse
 import tkinter as tk
+from platform_ui import ui_font
 from tkinter import messagebox, ttk
 import webbrowser
 
@@ -12,7 +13,7 @@ from firmware_core import catalog_entries
 from legacy_editor import add_legacy_tab
 
 
-TITLE = "M9XDT AmpSuite v4.6.6 Pre-release"
+TITLE = "M9XDT AmpSuite v4.6.7 Pre-release"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -42,18 +43,18 @@ def app(*, smoke_test=False):
     root.configure(bg="#0F0F1A")
     style = ttk.Style(root)
     style.theme_use("clam")
-    style.configure(".", font=("Segoe UI", 10), background="#0F0F1A", foreground="#C8D8E8")
-    style.configure("Small.TLabel", font=("Segoe UI", 9), foreground="#8EA8C0")
-    style.configure("Title.TLabel", font=("Segoe UI Semibold", 22), foreground="#E3EDF6")
+    style.configure(".", font=ui_font(10), background="#0F0F1A", foreground="#C8D8E8")
+    style.configure("Small.TLabel", font=ui_font(9), foreground="#8EA8C0")
+    style.configure("Title.TLabel", font=ui_font(22, semibold=True), foreground="#E3EDF6")
     style.configure("Banner.TLabel", foreground="#FFB84D", background="#192635",
-                    font=("Segoe UI Semibold", 10), padding=(11, 7))
-    style.configure("Guide.TLabel", font=("Segoe UI Semibold", 12), foreground="#DDEAF5")
+                    font=ui_font(10, semibold=True), padding=(11, 7))
+    style.configure("Guide.TLabel", font=ui_font(12, semibold=True), foreground="#DDEAF5")
     style.configure("TButton", background="#203040", padding=(9, 6), bordercolor="#304050",
                     lightcolor="#203040", darkcolor="#203040", relief="flat")
     style.map("TButton", background=[("pressed", "#304050"), ("active", "#3A4A5A")],
               foreground=[("disabled", "#62788D")])
     style.configure("Accent.TButton", background="#00B4D8", foreground="#0F0F1A",
-                    font=("Segoe UI Semibold", 10))
+                    font=ui_font(10, semibold=True))
     style.map("Accent.TButton", background=[("pressed", "#008CA9"), ("active", "#38C5DE")])
     style.configure("TNotebook", background="#0F0F1A", borderwidth=0, padding=0)
     style.configure("TNotebook.Tab", background="#192635", padding=(12, 7))
@@ -76,39 +77,39 @@ def app(*, smoke_test=False):
 
     style.configure("Face.TFrame", background="#192635")
     style.configure("Meter.TLabel", background="#192635", foreground="#8EA8C0",
-                    font=("Segoe UI", 9), padding=(3, 0))
+                    font=ui_font(9), padding=(3, 0))
     style.configure("Value.TLabel", background="#192635", foreground="#00B4D8",
-                    font=("Consolas", 12, "bold"))
+                    font=ui_font(12, mono=True, bold=True))
     style.configure("Treeview", background="#172737", fieldbackground="#172737",
                     foreground="#C8D8E8", rowheight=28, bordercolor="#304050")
     style.configure("Treeview.Heading", background="#263B4E", foreground="#DDEAF5",
-                    font=("Segoe UI Semibold", 10), relief="flat")
+                    font=ui_font(10, semibold=True), relief="flat")
     style.map("Treeview.Heading", background=[("active", "#3A4A5A")])
     style.map("TCheckbutton", background=[("active", "#203040")])
     style.configure("ShellHeader.TFrame", background="#142131", borderwidth=0, relief="flat")
     style.configure("ShellBrand.TLabel", background="#142131", foreground="#00B4D8",
-                    font=("Segoe UI Semibold", 16))
+                    font=ui_font(16, semibold=True))
     style.configure("ShellSubbrand.TLabel", background="#142131", foreground="#8EA8C0",
-                    font=("Segoe UI", 8))
+                    font=ui_font(8))
     style.configure("Nav.TButton", background="#142131", foreground="#C8D8E8",
                     padding=(10, 8), borderwidth=0, relief="flat")
     style.map("Nav.TButton", background=[("active", "#263B4E")], foreground=[("active", "#E3EDF6")])
     style.configure("Selected.Nav.TButton", background="#203B4E", foreground="#00B4D8",
-                    padding=(10, 8), font=("Segoe UI Semibold", 10), borderwidth=0, relief="flat")
+                    padding=(10, 8), font=ui_font(10, semibold=True), borderwidth=0, relief="flat")
     style.map("Selected.Nav.TButton", foreground=[("active", "#00B4D8")],
               background=[("active", "#263B4E")])
     style.configure("Chrome.TButton", background="#203040", foreground="#C8D8E8",
-                    padding=(7, 5), font=("Segoe UI", 9), borderwidth=0)
+                    padding=(7, 5), font=ui_font(9), borderwidth=0)
     style.configure("ShellFooter.TFrame", background="#142131")
     style.configure("ShellFooter.TLabel", background="#142131", foreground="#8EA8C0",
-                    font=("Segoe UI", 9))
+                    font=ui_font(9))
     style.configure("ShellWarning.TLabel", background="#142131", foreground="#FFB84D",
-                    font=("Segoe UI Semibold", 9))
+                    font=ui_font(9, semibold=True))
     style.configure("Reveal.TLabel", background="#172737", foreground="#00B4D8",
-                    font=("Segoe UI Semibold", 8), padding=(0, 1))
+                    font=ui_font(8, semibold=True), padding=(0, 1))
 
     install_rounded_styles(root, style)
-    shell = AppShell(root, "AmpSuite v4.6.6 PRE-RELEASE")
+    shell = AppShell(root, "AmpSuite v4.6.7 PRE-RELEASE")
     notebook = shell.deck
     monitor = Monitor(notebook)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
@@ -120,7 +121,7 @@ def app(*, smoke_test=False):
     for heading, detail in GUIDE:
         ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(10, 3))
         ttk.Label(howto, text=detail, wraplength=735, justify="left").pack(anchor="w")
-    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.6.6/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
+    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.6.7/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
     ttk.Button(howto, text="SPE downloads and support", command=lambda: webbrowser.open(SPE_SUPPORT)).pack(anchor="w", pady=16)
 
     catalogue = ttk.Frame(notebook, padding=16)
@@ -130,7 +131,7 @@ def app(*, smoke_test=False):
     frame = ttk.Frame(catalogue)
     frame.pack(fill="both", expand=True)
     listing = tk.Text(frame, background="#0F0F1A", foreground="#C8D8E8",
-                      font=("Consolas", 10), wrap="none")
+                      font=ui_font(10, mono=True), wrap="none")
     vertical = ttk.Scrollbar(frame, orient="vertical", command=listing.yview)
     horizontal = ttk.Scrollbar(frame, orient="horizontal", command=listing.xview)
     listing.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)

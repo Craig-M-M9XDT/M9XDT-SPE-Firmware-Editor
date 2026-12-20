@@ -11,6 +11,7 @@ import webbrowser
 from firmware_core import BANDS
 from band_order import DISPLAY_BAND_IDS, segment_key
 from analogue_meters import AnalogueMeter, meter_readings, DEMO_STATUS, make_reading
+from platform_ui import serial_field
 from meter_samples import MeterSamples
 from meter_appearance import (AppearanceDialog, Wallpaper, load_appearance,
                               save_appearance)
@@ -180,7 +181,8 @@ class Monitor:
         self.transport.set("USB / serial")
         self.transport.grid(row=0, column=1, sticky="w", pady=8)
         self.transport.bind("<<ComboboxSelected>>", self.transport_changed)
-        self.endpoint_label = ttk.Label(fields, text="Serial / COM port")
+        serial_label, serial_hint = serial_field()
+        self.endpoint_label = ttk.Label(fields, text=serial_label)
         self.endpoint_label.grid(row=1, column=0, sticky="w", padx=(0, 18), pady=8)
         self.port = ttk.Combobox(fields, width=22, postcommand=self.scan)
         self.port.grid(row=1, column=1, sticky="w", pady=8)
@@ -192,7 +194,7 @@ class Monitor:
         self.browser.grid(row=2, column=1, sticky="w", pady=8)
         self.browser.state(["disabled"])
         self.browser.grid_remove()
-        self.connection_hint = ttk.Label(fields, text="Choose your amplifier's COM port, then close Settings and press Connect.",
+        self.connection_hint = ttk.Label(fields, text=serial_hint,
                                          wraplength=560, style="Small.TLabel")
         self.connection_hint.grid(row=3, column=0, columnspan=2, sticky="w", pady=12)
         self.connection_error = ttk.Label(fields, text="", foreground="#FFB84D", wraplength=560)
@@ -411,8 +413,9 @@ class Monitor:
         else:
             self.address.grid_remove()
             self.port.grid()
-            self.endpoint_label.configure(text="Serial / COM port")
-            self.connection_hint.configure(text="Choose your amplifier's COM port, then close Settings and press Connect.")
+            serial_label, serial_hint = serial_field()
+            self.endpoint_label.configure(text=serial_label)
+            self.connection_hint.configure(text=serial_hint)
             self.browser.grid_remove()
         self.refresh_vendor_buttons()
 

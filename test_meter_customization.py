@@ -6,6 +6,7 @@ from PIL import Image
 from meter_appearance import Appearance, Wallpaper, save_appearance, load_appearance, mix
 from meter_samples import MeterSamples
 from analogue_meters import DEMO_STATUS, meter_readings
+from platform_ui import appearance_path, serial_field, ui_font
 
 
 class AppearanceTests(unittest.TestCase):
@@ -25,6 +26,24 @@ class AppearanceTests(unittest.TestCase):
             self.assertEqual(invalid.face,"#142131")
             self.assertEqual(invalid.accents[:2],["#00B4D8","#112233"])
             self.assertEqual(invalid.image_strength,60)
+
+    def test_native_paths_and_fonts_keep_legacy_preferences(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            legacy = home/".config"/"M9XDT"/"SPE Firmware Editor"/"appearance.json"
+            mac = home/"Library"/"Application Support"/"M9XDT"/"SPE Firmware Editor"/"appearance.json"
+            self.assertEqual(appearance_path(platform="darwin",env={},home=home),mac)
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text("{}")
+            self.assertEqual(appearance_path(platform="darwin",env={},home=home),legacy)
+            self.assertEqual(appearance_path(platform="linux",env={},home=home),legacy)
+            self.assertEqual(appearance_path(platform="win32",env={"APPDATA":str(home)},home=home),
+                             home/"M9XDT"/"SPE Firmware Editor"/"appearance.json")
+        self.assertEqual(ui_font(10,platform="win32"),("Segoe UI",10))
+        self.assertEqual(ui_font(10,mono=True,platform="darwin"),("Menlo",10))
+        self.assertIn("/dev/cu",serial_field(platform="darwin")[1])
+        self.assertIn("/dev/tty",serial_field(platform="linux")[1])
+        self.assertIn("COM",serial_field(platform="win32")[0])
 
     def test_wallpaper_tile(self):
         with TemporaryDirectory() as directory:

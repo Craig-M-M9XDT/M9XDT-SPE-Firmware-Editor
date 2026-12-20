@@ -5,7 +5,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from firmware_core import (FirmwareImage, HF_ORDER, PROFILES, _read_sub, _read_table, _write_table,
-                           analyze_bytes, block_offset, catalog_entries, check_package, read_user_package)
+                           analyze_bytes, block_offset, catalog_entries, check_package, read_user_package, family_compatibility)
 
 
 NEW_2K = {
@@ -24,6 +24,18 @@ LATEST_PACKAGES = {
 
 
 class EditorImportTests(unittest.TestCase):
+    def test_family_compatibility_is_read_only_metadata(self):
+        for extension in (".pk1", ".pk2", ".pk3", ".pk4", ".pk5"):
+            with self.subTest(extension=extension):
+                meta = family_compatibility(extension.upper())
+                self.assertTrue(meta["recognized_extension"])
+                self.assertGreater(meta["known_verified_profiles"], 0)
+                self.assertGreater(meta["distinct_reviewed_layouts"], 0)
+                self.assertTrue(meta["requires_exact_verified_profile"])
+                self.assertFalse(analyze_bytes(b"invalid", "unknown"+extension)["editing_allowed"])
+        self.assertFalse(family_compatibility(".bin")["recognized_extension"])
+        self.assertGreater(family_compatibility(".pk1")["distinct_reviewed_layouts"], 1)
+
     def test_catalogue_needs_no_bundled_firmware(self):
         entries = catalog_entries()
         self.assertEqual(len(entries), 35)

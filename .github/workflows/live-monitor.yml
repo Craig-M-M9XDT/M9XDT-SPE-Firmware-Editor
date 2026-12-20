@@ -1,40 +1,96 @@
-name: Build M9XDT AmpSuite v4.6.6 pre-release
+name: Build M9XDT AmpSuite v4.6.7 cross-platform pre-release
 on:
   push:
     branches: [v4.6-live-monitor]
     paths: [.github/workflows/live-monitor.yml]
 permissions:
   contents: read
+env:
+  VERSION: v4.6.7
+  APP: M9XDT-AmpSuite-v4.6.7
 jobs:
   build:
-    runs-on: windows-latest
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+            target: Windows-x64
+          - runner: ubuntu-22.04
+            arch: x64
+            target: Linux-x86_64
+          - runner: macos-15
+            arch: arm64
+            target: macOS-arm64
+          - runner: macos-15-intel
+            arch: x64
+            target: macOS-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    name: Build ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          architecture: x64
-      - name: Install image support
-        run: python -m pip install "pillow>=11.3,<14"
-      - name: Test monitor and editor
-        run: python -m unittest -v test_live_amp test_amp_connection test_gui_monitor test_editor_import test_analogue_meters test_app_shell test_meter_customization
-      - name: Install packager
-        run: python -m pip install pyinstaller==6.11.1 pyserial==3.5
-      - name: Build Windows GUI
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name M9XDT-AmpSuite-v4.6.6 --add-data "firmware_index.json;." spe_firmware_editor.py
-      - name: Smoke test packaged interface
+          architecture: ${{ matrix.arch }}
+      - name: Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libtk8.6 python3-tk
+      - name: Install packager and UI dependencies
+        run: python -m pip install pyinstaller==6.11.1 pyserial==3.5 "pillow>=11.3,<14"
+      - name: Test monitor and editor on Windows and macOS
+        if: runner.os != 'Linux'
+        run: |
+          python -c "import tkinter as tk; r=tk.Tk(); r.update(); r.destroy()"
+          python -m unittest -v test_live_amp test_amp_connection test_gui_monitor test_editor_import test_analogue_meters test_app_shell test_meter_customization
+      - name: Test monitor and editor under Linux virtual display
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a python -c "import tkinter as tk; r=tk.Tk(); r.update(); r.destroy()"
+          xvfb-run -a python -m unittest -v test_live_amp test_amp_connection test_gui_monitor test_editor_import test_analogue_meters test_app_shell test_meter_customization
+      - name: Build and verify Windows package
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $exe = Resolve-Path dist/M9XDT-AmpSuite-v4.6.6.exe
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name $env:APP --add-data "firmware_index.json;." spe_firmware_editor.py
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
+          $exe = Resolve-Path "dist/$env:APP.exe"
           $process = Start-Process -FilePath $exe -ArgumentList '--gui-smoke-test' -PassThru
           if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'GUI smoke test timed out' }
           if ($process.ExitCode -ne 0) { throw "GUI smoke test failed: $($process.ExitCode)" }
-          Get-FileHash $exe -Algorithm SHA256
+          New-Item -ItemType Directory -Path release-assets -Force | Out-Null
+          Compress-Archive -Path $exe,README.md,RELEASE_NOTES.md,LICENSE,docs/PREDISTORTION.md -DestinationPath "release-assets/$env:APP-Windows-x64.zip"
+      - name: Build and verify Linux package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name "$APP" --add-data "firmware_index.json:." spe_firmware_editor.py
+          timeout 120 xvfb-run -a "dist/$APP/$APP" --gui-smoke-test
+          cp README.md RELEASE_NOTES.md LICENSE docs/PREDISTORTION.md "dist/$APP/"
+          mkdir -p release-assets
+          tar -C dist -czf "release-assets/$APP-Linux-x86_64.tar.gz" "$APP"
+      - name: Build and verify macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name "$APP" --osx-bundle-identifier org.m9xdt.ampsuite --add-data "firmware_index.json:." spe_firmware_editor.py
+          file "dist/$APP.app/Contents/MacOS/$APP"
+          # Run app executable directly so CI sees a nonzero exit code.
+          python -c 'import subprocess,sys; subprocess.run(sys.argv[1:],timeout=120,check=True)' "dist/$APP.app/Contents/MacOS/$APP" --gui-smoke-test
+          mkdir -p "package/$APP-$TARGET" release-assets
+          ditto "dist/$APP.app" "package/$APP-$TARGET/$APP.app"
+          cp README.md RELEASE_NOTES.md LICENSE docs/PREDISTORTION.md "package/$APP-$TARGET/"
+          ditto -c -k --sequesterRsrc --keepParent "package/$APP-$TARGET" "release-assets/$APP-$TARGET.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: M9XDT-AmpSuite-v4.6.6-Windows-x64
-          path: dist/M9XDT-AmpSuite-v4.6.6.exe
+          name: AmpSuite-${{ matrix.target }}
+          path: release-assets/*
           if-no-files-found: error
   prerelease:
     needs: build
@@ -47,16 +103,21 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: M9XDT-AmpSuite-v4.6.6-Windows-x64
-          path: dist
-      - name: Create v4.6.6 pre-release only
+          pattern: AmpSuite-*
+          merge-multiple: true
+          path: release-assets
+      - name: Verify all four archives and create pre-release only
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          set -eu
-          zip -j M9XDT-AmpSuite-v4.6.6-Windows-x64.zip dist/M9XDT-AmpSuite-v4.6.6.exe README.md RELEASE_NOTES.md LICENSE docs/PREDISTORTION.md
-          gh release create v4.6.6 M9XDT-AmpSuite-v4.6.6-Windows-x64.zip \
+          set -euo pipefail
+          cd release-assets
+          for file in "$APP-Windows-x64.zip" "$APP-Linux-x86_64.tar.gz" "$APP-macOS-arm64.zip" "$APP-macOS-x86_64.zip"; do
+            test -s "$file"
+          done
+          sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+          cd ..
+          gh release create "$VERSION" release-assets/* \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "M9XDT AmpSuite v4.6.6 Pre-release" --notes-file RELEASE_NOTES.md
-
-# Verify AmpSuite branding and preserve previous stable releases.
+            --title "M9XDT AmpSuite $VERSION Pre-release" --notes-file RELEASE_NOTES.md

@@ -6,6 +6,7 @@ not transmitter limits, warning thresholds, or amplifier control settings.
 from dataclasses import dataclass
 import math
 import tkinter as tk
+from platform_ui import ui_font
 from meter_appearance import mix, high_contrast
 from meter_surface import render_surface, BACKGROUND
 
@@ -172,7 +173,7 @@ class AnalogueMeter(tk.Canvas):
         for value in self.reading.ticks:
             x=left+usable*(value-low)/(high-low)
             self.create_line(x,y1+2,x,y1+7,fill=muted)
-            self.create_text(x,y1+9,text=f"{value:g}",fill=ink,font=("Segoe UI",8),anchor="n")
+            self.create_text(x,y1+9,text=f"{value:g}",fill=ink,font=ui_font(8),anchor="n")
 
     def redraw(self, event=None):
         self.delete("all")
@@ -183,11 +184,11 @@ class AnalogueMeter(tk.Canvas):
         muted = mix(ink,self.face,.28)
         self._surface(w,h)
         self.create_text(17, 20, anchor="w", text=reading.title, fill=ink,
-                         font=("Segoe UI", 10, "bold"))
+                         font=ui_font(10, bold=True))
         if reading.note:
             self.create_text(w-17, 20, anchor="e", text=reading.note,
                              fill=AMBER if reading.note == "Outside scale" else muted,
-                             font=("Segoe UI", 8))
+                             font=ui_font(8))
         low, high = reading.ticks[0], reading.ticks[-1]
         fraction = scaled_fraction(reading.value, low, high)
         peak_fraction = scaled_fraction(self.peak, low, high)
@@ -224,7 +225,7 @@ class AnalogueMeter(tk.Canvas):
                 f = (tick-low)/(high-low)
                 self.create_line(*point(f, .83), *point(f, 1), fill=ink, width=2)
                 tx, ty = point(f, .70)
-                self.create_text(tx, ty, text=f"{tick:g}", fill=ink, font=("Segoe UI", 8))
+                self.create_text(tx, ty, text=f"{tick:g}", fill=ink, font=ui_font(8))
             if fraction is not None:
                 nx, ny = point(fraction, .93)
                 color = AMBER if reading.note == "Outside scale" else self.accent
@@ -236,4 +237,4 @@ class AnalogueMeter(tk.Canvas):
             else:
                 self.create_oval(cx-4,cy-4,cx+4,cy+4,fill=mix(self.face,ink,.2),outline=muted)
         self.create_text(w/2,h-21,text=reading.readout,fill=self.accent if fraction is not None else MUTED,
-                         font=("Consolas",13,"bold"),tags=("readout",))
+                         font=ui_font(13, mono=True, bold=True),tags=("readout",))

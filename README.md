@@ -1,12 +1,23 @@
-# M9XDT AmpSuite v4.6.6 Pre-release
+# M9XDT AmpSuite v4.6.7 Pre-release
 
 **Amplifier monitoring • control • diagnostics • firmware tools**
 
 Formerly M9XDT SPE Firmware Editor. AmpSuite is an independent project for SPE Expert amplifiers, not affiliated with or endorsed by SPE / Expert. The firmware editor remains available. Existing repository links and local appearance settings are preserved.
 
-Download the v4.6.6 pre-release Windows ZIP, extract it and run M9XDT-AmpSuite-v4.6.6.exe. The latest stable version remains v4.5.
+Download the package matching your OS and CPU. The latest stable version remains v4.5.
 
-Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
+| Platform | Package | Start |
+|---|---|---|
+| Windows x64 | ZIP | Extract and run the EXE |
+| Linux x86_64 | tar.gz | Extract; run the executable in its folder on Ubuntu 22.04 or a compatible newer desktop |
+| macOS Apple Silicon | ZIP | Extract and open the included .app (arm64) |
+| macOS Intel | ZIP | Extract and open the included .app (x86_64) |
+
+The macOS bundles are development builds for macOS 15 and later, not Developer ID signed or notarized. macOS may refuse to launch them under its normal security policy. No security protections need to be changed; if blocked, use the source version with a trusted Python/Tk installation or wait for a signed release. Linux and macOS USB compatibility depends on the amplifier's USB serial driver and device permissions; no drivers or privileged access changes are included. Select the device explicitly in Connection settings. Physical hardware testing remains outstanding.
+
+Run from source on a desktop with Python 3.12 and working Tk: create a local virtual environment, install `pillow>=11.3,<14` and `pyserial==3.5`, then run `python spe_firmware_editor.py`. Linux may require its distribution's Tk package; macOS may use a Python distribution with Tk bundled.
+
+Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The diagnostics include a family compatibility summary for PK1–PK5 showing the count of reviewed layouts and differing table locations; an extension or valid checksum alone is not sufficient to enable editing. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
 The reference catalogue records 35 packages with 34 unique payload hashes. Offline editing is supported for 31 verified package profiles across PK1–PK5, including the three previously supported Taurus PK4 releases and all five supplied 08_06_26 files. The files share the same open, edit, preset, validate and save workflow; the 08_06_26 PK2 and PK3 packages have identical payloads but retain extension-specific profiles. The 2011 Expert 2K-FA 17_05_11_A.pk1 and other unverified revisions remain read-only. Firmware transfer is handled separately by SPE's own utility.
 

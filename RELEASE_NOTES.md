@@ -1,4 +1,9 @@
-# M9XDT AmpSuite v4.6.6 Pre-release
+# M9XDT AmpSuite v4.6.7 Pre-release
+
+- Native desktop package targets for Windows x64, Linux x86_64, macOS Apple Silicon and macOS Intel.
+- Platform-appropriate fonts, serial device labels and native macOS preference storage, preserving existing preferences.
+- Read-only family compatibility summary for PK1–PK5, including the number of different reviewed layouts. Exact-profile write validation is unchanged.
+- Platform packages run the same GUI and regression checks. macOS development bundles are not Developer ID signed or notarized; real amplifier testing is outstanding.
 
 - **New name: M9XDT AmpSuite.** Independent amplifier monitoring, control, diagnostics and firmware tools.
 - App title, navigation branding, About page, executable and download package use the new name. Existing features, repository URL and appearance preferences are unchanged.
@@ -20,6 +25,6 @@
 - Locally saved appearance preferences, including original image path and image strength.
 - Separate predistortion compatibility research (PREDISTORTION.md).
 
-All v4.6.2 connection, control, segment and preview features remain. Extract the Windows x64 ZIP and run M9XDT-AmpSuite-v4.6.6.exe. The executable is unsigned. No firmware or proprietary SPE application assets are included.
+All v4.6.2 connection, control, segment and preview features remain. Select the package for your operating system and CPU. Windows: extract the ZIP and run M9XDT-AmpSuite-v4.6.7.exe. Linux: extract the tar.gz and run the bundled executable. macOS: extract the ZIP for your architecture. The executable is unsigned. No firmware or proprietary SPE application assets are included.
 
 v4.5 remains stable. Physical amplifier and LAN-UNIT testing is outstanding, including Taurus status compatibility. No predistortion algorithm, RF keying or firmware transfer is performed by this update.

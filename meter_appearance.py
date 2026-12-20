@@ -2,7 +2,7 @@
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
 import json
-import os
+from platform_ui import appearance_path
 import re
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
@@ -47,8 +47,7 @@ class Appearance:
 
 
 def preference_path():
-    base = Path(os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")
-    return base/"M9XDT"/"SPE Firmware Editor"/"appearance.json"
+    return appearance_path()
 
 
 def load_appearance(path=None):

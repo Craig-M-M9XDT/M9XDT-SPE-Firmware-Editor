@@ -433,6 +433,31 @@ def _index_by_hash() -> dict[str, dict]:
         return {}
 
 
+def family_compatibility(extension: str, blocks: int | None = None) -> dict:
+    """Read-only summary of layout variation within a package extension.
+
+    A matching extension or block count is not an authorization to write.
+    This diagnostic deliberately leaves the existing fingerprint gate alone.
+    """
+    profiles = [p for p in PROFILES if p.extension == extension.lower()]
+    layouts = {
+        (p.blocks, p.first_bank_blocks, p.cat_offset, p.cat_count, p.sub_offset,
+         p.row_size, p.active_rows, p.cat60, p.sub_band_offset, p.sub_value_offset,
+         p.sub_filter_offset, p.reversed_hold_ranges, p.allowed_subband_overlaps)
+        for p in profiles
+    }
+    return {
+        "recognized_extension": bool(profiles),
+        "known_verified_profiles": len(profiles),
+        "distinct_reviewed_layouts": len(layouts),
+        "distinct_cat_table_locations": len({p.cat_offset for p in profiles}),
+        "distinct_subtable_locations": len({p.sub_offset for p in profiles}),
+        "known_block_count": blocks is not None and any(p.blocks == blocks for p in profiles),
+        "requires_exact_verified_profile": True,
+        "note": "Extension and framing alone cannot establish model/revision or editing compatibility.",
+    }
+
+
 def analyze_bytes(data: bytes, filename: str) -> dict:
     digest = hashlib.sha256(data).hexdigest()
     structure = check_package(data)
@@ -444,6 +469,7 @@ def analyze_bytes(data: bytes, filename: str) -> dict:
         "header_hex": data[:16].hex(" "),
         "revision_identifiers": revision_identifiers(data),
         "container": structure,
+        "family_compatibility": family_compatibility(Path(filename).suffix, structure["blocks"]),
         "editing_allowed": False,
         "status": "invalid-package",
         "diagnostic": "Package framing or checksums are invalid; editing is blocked.",

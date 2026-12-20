@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from band_order import DISPLAY_BAND_IDS
+from platform_ui import ui_font
 import json
 from zipfile import BadZipFile
 
@@ -92,7 +93,7 @@ def add_legacy_tab(notebook, *, local_only=False, initial_path=None, on_image=No
         bg="#0F0F1A",
         fg="#C8D8E8",
         insertbackground="white",
-        font=("Consolas", 9),
+        font=ui_font(9, mono=True),
         wrap="word",
         height=14,
     )
