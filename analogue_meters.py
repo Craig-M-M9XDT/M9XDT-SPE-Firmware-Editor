@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import math
 import tkinter as tk
 from meter_appearance import mix, high_contrast
+from meter_surface import render_surface, BACKGROUND
 
 
 PANEL = "#142131"
@@ -99,8 +100,8 @@ class AnalogueMeter(tk.Canvas):
     """Lightweight vector meter that scales with its parent frame."""
 
     def __init__(self, parent, reading, index=0):
-        super().__init__(parent, width=270, height=170, background=PANEL,
-                         highlightthickness=1, highlightbackground=EDGE, borderwidth=0)
+        super().__init__(parent, width=270, height=170, background=BACKGROUND,
+                         highlightthickness=0, borderwidth=0)
         self.reading = reading
         self.index = index
         self.peak = None
@@ -125,27 +126,31 @@ class AnalogueMeter(tk.Canvas):
         self.wallpaper = wallpaper
         self.image_strength = settings.image_strength
         self.photo_key = None
-        self.configure(background=self.face)
+        self.configure(background=BACKGROUND)
         self.redraw()
 
-    def _artwork(self, w, h):
-        if self.wallpaper is None or self.wallpaper.source is None or not self.image_strength:
-            self.photo = None
-            self.photo_key = None
-            return
-        parent = self.master
-        key = (self.wallpaper.generation, self.face, self.image_strength, w,h,
-               parent.winfo_width(),parent.winfo_height(),self.winfo_x(),self.winfo_y())
-        if self.photo_key != key:
+    def _surface(self, w, h):
+        """Cache the glass/bezel independently of the live needle."""
+        has_art = self.wallpaper is not None and self.wallpaper.source is not None and self.image_strength
+        geometry = ()
+        if has_art:
+            parent = self.master
+            geometry = (self.wallpaper.generation, self.image_strength,
+                        parent.winfo_width(), parent.winfo_height(), self.winfo_x(), self.winfo_y())
+        key = (w, h, self.face, self.accent, geometry)
+        if key != self.photo_key:
             from PIL import ImageTk
-            tile = self.wallpaper.tile(*key[5:7],*key[7:9],w,h,self.face,self.image_strength)
-            self.photo = ImageTk.PhotoImage(tile, master=self)
+            artwork = None
+            if has_art:
+                artwork = self.wallpaper.tile(*geometry[2:], w, h, self.face, self.image_strength)
+            surface = render_surface(w, h, self.face, self.accent, artwork)
+            self.photo = ImageTk.PhotoImage(surface, master=self)
             self.photo_key = key
-        if self.photo:
-            self.create_image(0,0,anchor="nw",image=self.photo,tags=("artwork",))
+        tags = ("surface", "artwork") if has_art else ("surface",)
+        self.create_image(0, 0, anchor="nw", image=self.photo, tags=tags)
 
     def _bars(self, w, h, low, high, fraction, peak_fraction, ink, muted):
-        left,right = 12,w-12
+        left,right = 24,w-24
         usable = max(1,right-left)
         n = 30 if self.index==0 else 20
         step = usable/n
@@ -176,13 +181,11 @@ class AnalogueMeter(tk.Canvas):
         reading = self.reading
         ink = high_contrast(self.face)
         muted = mix(ink,self.face,.28)
-        self._artwork(w,h)
-        self.create_rectangle(0,0,w,27,fill=self.face,outline="")
-        self.create_rectangle(0, 0, w, 3, fill=self.accent, outline="")
-        self.create_text(11, 14, anchor="w", text=reading.title, fill=ink,
+        self._surface(w,h)
+        self.create_text(17, 20, anchor="w", text=reading.title, fill=ink,
                          font=("Segoe UI", 10, "bold"))
         if reading.note:
-            self.create_text(w-10, 14, anchor="e", text=reading.note,
+            self.create_text(w-17, 20, anchor="e", text=reading.note,
                              fill=AMBER if reading.note == "Outside scale" else muted,
                              font=("Segoe UI", 8))
         low, high = reading.ticks[0], reading.ticks[-1]
@@ -191,8 +194,8 @@ class AnalogueMeter(tk.Canvas):
         if self.layout=="Segmented bars":
             self._bars(w,h,low,high,fraction,peak_fraction,ink,muted)
         else:
-            cx, cy = w / 2, h - 36
-            radius = max(14, min(w * .40, cy - 27))
+            cx, cy = w / 2, h - 40
+            radius = max(12, min(w * .40, cy - 34))
             start_deg, end_deg = 156, 24
 
             def point(f, scale=1.0):
@@ -201,9 +204,9 @@ class AnalogueMeter(tk.Canvas):
 
             bbox = (cx-radius, cy-radius, cx+radius, cy+radius)
             self.create_arc(*bbox, start=end_deg, extent=start_deg-end_deg, style="arc",
-                            outline=mix(self.face,ink,.23), width=5)
+                            outline=mix(self.face,"#0A111A",.62), width=7)
             self.create_arc(*bbox, start=end_deg, extent=start_deg-end_deg, style="arc",
-                            outline=muted, width=1)
+                            outline=mix(self.face,ink,.70), width=2)
             if fraction is not None and peak_fraction is not None and peak_fraction>fraction:
                 # Decaying peak band visually behind the present needle.
                 points = [cx,cy]
@@ -225,11 +228,12 @@ class AnalogueMeter(tk.Canvas):
             if fraction is not None:
                 nx, ny = point(fraction, .93)
                 color = AMBER if reading.note == "Outside scale" else self.accent
-                self.create_line(cx,cy,nx,ny,fill=mix(self.face,color,.3),width=5,capstyle="round")
+                self.create_line(cx+2,cy+3,nx+2,ny+3,fill=mix(self.face,"#02060A",.64),width=6,capstyle="round")
+                self.create_line(cx,cy,nx,ny,fill=mix(self.face,color,.50),width=4,capstyle="round")
                 self.create_line(cx,cy,nx,ny,fill=color,width=2,capstyle="round",tags=("needle",))
-                self.create_oval(cx-5,cy-5,cx+5,cy+5,fill=color,outline=ink,width=1,tags=("needle",))
+                self.create_oval(cx-7,cy-7,cx+7,cy+7,fill="#182939",outline=muted,width=1,tags=("needle",))
+                self.create_oval(cx-4,cy-4,cx+4,cy+4,fill=color,outline="",tags=("needle",))
             else:
                 self.create_oval(cx-4,cy-4,cx+4,cy+4,fill=mix(self.face,ink,.2),outline=muted)
-        self.create_rectangle(9, h-30, w-9, h-7, fill="#0F0F1A", outline=EDGE)
-        self.create_text(w/2,h-18,text=reading.readout,fill=self.accent if fraction is not None else MUTED,
+        self.create_text(w/2,h-21,text=reading.readout,fill=self.accent if fraction is not None else MUTED,
                          font=("Consolas",13,"bold"),tags=("readout",))

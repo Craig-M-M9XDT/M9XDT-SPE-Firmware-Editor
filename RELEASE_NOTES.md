@@ -1,5 +1,9 @@
-# M9XDT SPE Firmware Editor v4.6.4 Pre-release
+# M9XDT SPE Firmware Editor v4.6.5 Pre-release
 
+- The live dashboard has a discrete Connect/Disconnect button; all USB/serial and LAN address configuration lives under the auto-hiding top menu's Settings → Connection tab.
+- Settings is no longer a permanent dashboard control. Missing connection details open the Connection tab, and a serial port must be explicitly chosen.
+- Six domed, layered instrument-glass meter cards with metallic bezels, recessed digital readouts and needle shadows. Custom colours and wallpaper remain supported.
+- Corrected the button-row sizing and glyph-induced key clipping found in the previous preview.
 - Live amplifier is the default startup page, with rounded FCC-style control buttons.
 - Front-panel options, backlight, preview, colours, artwork and ATU/filter segment lookup are collected in a hidden Settings window.
 - Fixed excess menu borders and dismiss the unpinned menu after page selection.
@@ -12,6 +16,6 @@
 - Locally saved appearance preferences, including original image path and image strength.
 - Separate predistortion compatibility research (PREDISTORTION.md).
 
-All v4.6.2 connection, control, segment and preview features remain. Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.4.exe. The executable is unsigned. No firmware or proprietary SPE application assets are included.
+All v4.6.2 connection, control, segment and preview features remain. Extract the Windows x64 ZIP and run M9XDT-SPE-Firmware-Editor-v4.6.5.exe. The executable is unsigned. No firmware or proprietary SPE application assets are included.
 
 v4.5 remains stable. Physical amplifier and LAN-UNIT testing is outstanding, including Taurus status compatibility. No predistortion algorithm, RF keying or firmware transfer is performed by this update.

@@ -39,12 +39,12 @@ def install_rounded_styles(root, style):
         focused = surface(fill, "#C8F0FF")
         style.element_create(element, "image", normal, ("disabled", disabled),
                              ("pressed", pressed), ("focus", focused),
-                             ("active", active), border=(11, 11, 11, 11), sticky="nsew")
+                             ("active", active), border=(11, 11, 11, 11), padding=(5, 3), sticky="nsew")
         style.layout(name, [(element, {"sticky": "nsew", "children": [
             ("Button.padding", {"sticky": "nsew", "children": [
                 ("Button.label", {"sticky": "nsew"})]})]})])
         style.configure(name, foreground=foreground,
-                        padding=(9, 6) if "Nav" not in name else (9, 7), anchor="center")
+                        padding=(7, 4) if "Nav" not in name else (8, 5), anchor="center", width=0)
         style.map(name, foreground=[("disabled", "#698094"), ("pressed", "#E3EDF6")])
     # Tcl images are named references; keep Python owners alive for the window.
     root._fcc_button_images = images

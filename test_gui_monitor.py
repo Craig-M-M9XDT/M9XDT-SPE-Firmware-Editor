@@ -33,7 +33,7 @@ class GuiTests(unittest.TestCase):
         m = self.monitor
         m.transport.set("SPE LAN-UNIT")
         m.transport_changed()
-        self.assertEqual(m.address.winfo_manager(), "pack")
+        self.assertEqual(m.address.winfo_manager(), "grid")
         self.assertEqual(m.port.winfo_manager(), "")
         m.endpoint = Endpoint("LAN", "192.168.1.10")
         m.feeds["amp"] = {"stop": __import__("threading").Event()}
@@ -48,6 +48,11 @@ class GuiTests(unittest.TestCase):
     def test_settings_is_hidden_and_preserves_lookup(self):
         m = self.monitor
         self.assertEqual(m.settings.state(), "withdrawn")
+        self.assertIs(m.transport.winfo_toplevel(), m.settings)
+        self.assertIs(m.port.winfo_toplevel(), m.settings)
+        self.assertIs(m.address.winfo_toplevel(), m.settings)
+        self.assertIs(m.browser.winfo_toplevel(), m.settings)
+        self.assertIs(m.connect.winfo_toplevel(), self.root)
         self.assertIs(m.meter_layout.winfo_toplevel(), m.settings)
         self.assertIs(m.rf_mode.winfo_toplevel(), m.settings)
         self.assertIs(m.grid.winfo_toplevel(), m.settings)
@@ -65,6 +70,17 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(m.settings_tabs.select(), str(m.segments))
         m.close_settings()
 
+    def test_connect_without_endpoint_opens_connection_settings(self):
+        m = self.monitor
+        m.port.set("")
+        with patch.object(m, "start_feed") as start:
+            m.toggle_port()
+            start.assert_not_called()
+        self.assertEqual(m.settings_tabs.select(), str(m.connection_tab))
+        self.assertIn("Select", m.connection_error.cget("text"))
+        self.assertIsNone(m.endpoint)
+        m.close_settings()
+
     def test_rounded_styles_and_vendor_shortcuts(self):
         from rounded_controls import install_rounded_styles
         style = ttk.Style(self.root)
@@ -74,6 +90,23 @@ class GuiTests(unittest.TestCase):
             self.assertTrue(style.layout(name)[0][0].endswith(".rounded"))
         m = self.monitor
         self.assertTrue(all(b.instate(["disabled"]) for b in m.vendor_buttons))
+        # Verify every key is visible at a conservative desktop width,
+        # not just created. An unsupported glyph once collapsed columns.
+        self.root.geometry("960x710")
+        self.root.deiconify()
+        self.notebook.select(m.panel)
+        deadline = time.monotonic()+2
+        while time.monotonic() < deadline:
+            self.root.update()
+            if m.command_panel.winfo_width() > 700:
+                break
+            time.sleep(.04)
+        live_keys = [button for button in m.controls.values()
+                     if button.master is m.command_panel] + m.vendor_buttons
+        for button in live_keys:
+            self.assertTrue(button.winfo_ismapped(), button.cget("text"))
+            self.assertGreater(button.winfo_width(), 45, button.cget("text"))
+            self.assertLess(button.winfo_reqwidth(), 200, button.cget("text"))
         m.transport.set("SPE LAN-UNIT")
         m.transport_changed()
         self.assertTrue(all(not b.instate(["disabled"]) for b in m.vendor_buttons))
@@ -138,6 +171,7 @@ class GuiTests(unittest.TestCase):
         m.display(parse_status(frame(EXAMPLE.replace(b"S,R", b"O,T").replace(b"0000", b"0750"))), "")
         self.assertEqual(m.meters[0].reading.readout, "0.750 kW")
         self.assertTrue(m.meters[0].find_withtag("needle"))
+        self.assertTrue(m.meters[0].find_withtag("surface"))
         self.assertGreater(m.meters[0].winfo_width(), 150, geometry)
         self.assertGreater(m.meters[0].winfo_height(), 90, geometry)
         # A missing SWR must not look like a zero or display a needle.

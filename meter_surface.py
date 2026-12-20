@@ -1,0 +1,79 @@
+"""Original, cached instrument-glass and bezel rendering for the meter cards.
+
+This is purely presentation: no device values enter the background renderer.
+"""
+from PIL import Image, ImageDraw, ImageChops
+from meter_appearance import mix
+
+BACKGROUND = "#0F0F1A"
+
+
+def render_surface(width, height, face, accent, artwork=None):
+    """Return an antialiased rounded instrument enclosure.
+
+    A layered brushed-metal lip, shadowed inner rim, softly lit face and
+    curved glass reflection create depth. Artwork remains inside the glass.
+    """
+    w, h = max(40, int(width)), max(65, int(height))
+    scale = 2
+    W, H = w * scale, h * scale
+    im = Image.new("RGB", (W, H), BACKGROUND)
+    draw = ImageDraw.Draw(im)
+    radius = min(16, w//8, h//8)
+
+    def bounds(inset=0, shift=0):
+        return (inset*scale, (inset+shift)*scale,
+                (w-inset-1)*scale, (h-inset-1+shift)*scale)
+
+    def rounded_mask(inset, r):
+        mask = Image.new("L", (W,H))
+        ImageDraw.Draw(mask).rounded_rectangle(bounds(inset), radius=max(2,r)*scale, fill=255)
+        return mask
+
+    def grad(stops):
+        # Vertical gradient, interpolated in RGB, only calculated on resize or
+        # appearance changes rather than on each telemetry reading.
+        strip = Image.new("RGB",(1,H))
+        colors = []
+        for y in range(H):
+            pos = y/max(1,H-1)
+            for (a,ca),(b,cb) in zip(stops,stops[1:]):
+                if pos <= b:
+                    c=mix(ca,cb,min(1,max(0,(pos-a)/(b-a))))
+                    break
+            else:
+                c=stops[-1][1]
+            colors.append(tuple(int(c[i:i+2],16) for i in (1,3,5)))
+        strip.putdata(colors)
+        return strip.resize((W,H))
+
+    # Cast shadow, metallic bezel and dark gasket.
+    draw.rounded_rectangle(bounds(3,2), radius=radius*scale, fill="#080B12")
+    metal = grad([(0,"#74899B"),(.09,"#3D5466"),(.27,"#243747"),
+                  (.72,"#172332"),(.94,"#32495D"),(1,"#5C7287")])
+    im.paste(metal,mask=rounded_mask(2,radius))
+    draw = ImageDraw.Draw(im)
+    draw.rounded_rectangle(bounds(5),radius=(radius-2)*scale,fill="#09121C")
+    # Custom colour and image are both respected inside the material.
+    glass = grad([(0,mix(face,"#D0E9FC",.14)),(.28,mix(face,"#7394AF",.08)),
+                  (.57,face),(.86,mix(face,"#050A12",.18)),(1,mix(face,"#050A12",.28))])
+    if artwork is not None:
+        art=artwork.convert("RGB").resize((W,H),Image.Resampling.LANCZOS)
+        glass=Image.blend(art,glass,.23)
+    # Curved upper reflection creates a gentle domed-glass appearance,
+    # without covering the scale text or actual needle.
+    reflection = Image.new("L",(W,H))
+    rd = ImageDraw.Draw(reflection)
+    rd.ellipse((-W*.23,-H*.59,W*1.17,H*.53),fill=20)
+    reflection=ImageChops.multiply(reflection,rounded_mask(7,radius-4))
+    glass=Image.composite(Image.new("RGB",(W,H),"#DAF3FF"),glass,reflection)
+    im.paste(glass,mask=rounded_mask(7,radius-4))
+    draw=ImageDraw.Draw(im)
+    # A restrained accent lip, solid readout recess and restrained bottom ridge.
+    draw.line((20*scale,7*scale,(w-21)*scale,7*scale),
+              fill=mix(face,accent,.73),width=scale)
+    draw.rounded_rectangle((13*scale,(h-33)*scale,(w-14)*scale,(h-10)*scale),
+                           radius=6*scale,fill="#080F19",outline="#496176",width=scale)
+    draw.line((19*scale,(h-12)*scale,(w-20)*scale,(h-12)*scale),
+              fill="#233747",width=scale)
+    return im.resize((width,height),Image.Resampling.LANCZOS)

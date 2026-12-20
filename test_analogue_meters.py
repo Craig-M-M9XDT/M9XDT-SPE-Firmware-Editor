@@ -48,6 +48,18 @@ class MeterTests(unittest.TestCase):
             self.assertEqual(gauge.readout, f"105 {unit}")
             self.assertEqual(gauge.ticks[-1], end)
 
+    def test_domed_surface_preserves_artwork_and_rounded_corners(self):
+        from PIL import Image
+        from meter_surface import render_surface, BACKGROUND
+        surface = render_surface(300, 180, "#142131", "#00B4D8")
+        artwork = Image.new("RGB", (300,180), "#4F7596")
+        custom = render_surface(300, 180, "#142131", "#00B4D8", artwork)
+        self.assertEqual(surface.size,(300,180))
+        self.assertEqual(surface.getpixel((0,0)),(15,15,26))
+        self.assertNotEqual(surface.getpixel((150,20)),surface.getpixel((150,110)))
+        self.assertNotEqual(surface.getpixel((150,70)),custom.getpixel((150,70)))
+        self.assertEqual(custom.getpixel((0,0)),surface.getpixel((0,0)))
+
     def test_fraction(self):
         for value, expect in ((None, None), (0, 0), (1, 0), (3, .5), (5, 1), (9, 1)):
             self.assertEqual(scaled_fraction(value, 1, 5), expect)

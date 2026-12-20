@@ -1,6 +1,6 @@
-# M9XDT SPE Firmware Editor v4.6.4 Pre-release
+# M9XDT SPE Firmware Editor v4.6.5 Pre-release
 
-Download the v4.6.4 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.4.exe. The latest stable version remains v4.5.
+Download the v4.6.5 pre-release Windows ZIP, extract it and run M9XDT-SPE-Firmware-Editor-v4.6.5.exe. The latest stable version remains v4.5.
 
 Open a firmware file you obtained for your own amplifier. PK1–PK5 files and ZIPs containing one package are accepted. The Recovered releases tab lists known file names and hashes. The app checks the file's layout, checksums and profile before enabling wideband editing. Unverified revisions stay read-only. The in-app guide covers the continuous HF preset and saving a separate experimental copy.
 
@@ -22,7 +22,7 @@ If the editor is useful to you, you can [donate to Craig via PayPal](https://pay
 
 ## Live amplifier control
 
-Select **Live amplifier**, then choose **USB / serial** or **SPE LAN-UNIT**.
+Reveal the top menu (hover or F10) and open **Settings → Connection**. Explicitly select the USB / serial port or enter the SPE LAN-UNIT address, close Settings, then use the small **Connect** button on the live dashboard. If connection details are missing, Connect opens the Connection tab. No automatic connection or port selection occurs.
 
 - USB uses the amplifier's virtual COM port (install the manufacturer USB driver if needed), 115200 baud, 8N1.
 - LAN-UNIT uses its published TCP serial bridge at port 7388. Enter its IPv4 address from System Info. Connect only over a trusted LAN or VPN. The raw TCP connection is unencrypted. Do not forward the control port onto the public internet.
@@ -41,7 +41,7 @@ The top menu hides five seconds after the mouse leaves it. Hover over the thin t
 
 ## Analogue front panel
 
-The application starts on the Live amplifier page, with an original FCC-coloured needle-meter panel and rounded manual controls.
+The application starts on the Live amplifier page, with domed instrument-glass meter faces, layered rounded bezels and recessed digital readouts. Connection fields and the Settings action are hidden in the top menu.
 Six meters display RF output, antenna SWR, ATU SWR, PA voltage, PA current and temperature.
 Scale ranges are for presentation only. The RF scale follows the model family. An out-of-scale value remains visible with a clearly labelled limit indication.
 The temperature scale selector must match the amplifier's own configured unit. It does not convert live values.

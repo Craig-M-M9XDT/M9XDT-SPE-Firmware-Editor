@@ -88,6 +88,7 @@ class AppShell(ttk.Frame):
         self.focus_mode = False
         self.keyboard_hold = False
         self.buttons = {}
+        self.settings_button = None
         self.pack(fill="both", expand=True)
 
         footer = ttk.Frame(self, style="ShellFooter.TFrame", padding=(12, 3))
@@ -133,10 +134,13 @@ class AppShell(ttk.Frame):
         self.bind("<Destroy>", self._destroy, add="+")
         self._render()
 
-    def build_navigation(self):
+    def build_navigation(self, settings_command=None):
         for button in self.buttons.values():
             button.destroy()
         self.buttons.clear()
+        if self.settings_button is not None:
+            self.settings_button.destroy()
+            self.settings_button = None
         for index, page in enumerate(self.deck.pages):
             label = self.deck.labels[page]
             text = NAV_LABELS.get(label, label)
@@ -147,6 +151,14 @@ class AppShell(ttk.Frame):
             if index < 9:
                 self.root.bind(f"<Control-Key-{index+1}>",
                                lambda event, p=page: self._choose_key(p), add="+")
+        if settings_command is not None:
+            def open_settings():
+                if not self.header_state.pinned:
+                    self.hide()
+                settings_command()
+            self.settings_button = ttk.Button(self.nav, text="Settings", style="Nav.TButton",
+                                              command=open_settings)
+            self.settings_button.pack(side="left", padx=2)
         self._selected(self.deck.current)
 
     def _selected(self, page):

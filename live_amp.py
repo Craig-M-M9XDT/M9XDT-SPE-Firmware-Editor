@@ -103,27 +103,15 @@ class Monitor:
                 self.wallpaper.load(self.appearance.background)
             except (ImportError, OSError, ValueError):
                 self.appearance.background = ""
+        # Connection details live in the settings window. Only the session
+        # state and explicit connect/disconnect action remain on the dashboard.
         bar = ttk.Frame(panel)
-        bar.pack(fill="x", pady=(0, 4))
-        self.transport = ttk.Combobox(bar, values=("USB / serial", "SPE LAN-UNIT"),
-                                      state="readonly", width=15)
-        self.transport.set("USB / serial")
-        self.transport.pack(side="left", padx=(0, 6))
-        self.transport.bind("<<ComboboxSelected>>", self.transport_changed)
-        self.port = ttk.Combobox(bar, width=10, postcommand=self.scan)
-        self.port.pack(side="left")
-        self.scan()
-        self.address = ttk.Entry(bar, width=18)
-        self.connect = ttk.Button(bar, text="Connect", style="Accent.TButton",
+        bar.pack(fill="x", pady=(0, 7))
+        self.status = ttk.Label(bar, text="Offline", style="Small.TLabel")
+        self.status.pack(side="left", fill="x", expand=True)
+        self.connect = ttk.Button(bar, text="Connect", style="Chrome.TButton", width=0,
                                   command=self.toggle_port)
-        self.connect.pack(side="left", padx=8)
-        self.browser = ttk.Button(bar, text="LAN web panel", command=self.open_web)
-        self.settings_button = ttk.Button(bar, text="Settings…", command=self.open_settings)
-        self.settings_button.pack(side="right", padx=(7, 0))
-        self.browser.pack(side="right")
-        self.browser.state(["disabled"])
-        self.status = ttk.Label(panel, text="Offline • USB / serial or SPE LAN-UNIT (TCP 7388)")
-        self.status.pack(fill="x", pady=(0, 8))
+        self.connect.pack(side="right")
         face = ttk.Frame(panel, style="Face.TFrame", padding=6)
         face.pack(fill="x")
         self.values = []
@@ -137,7 +125,7 @@ class Monitor:
             value = ttk.Label(face, text=EMPTY, width=1, anchor="center", style="Value.TLabel")
             value.grid(row=row*2+1, column=col, sticky="ew", pady=(0, 5))
             self.values.append(value)
-        commands = ttk.Frame(panel)
+        commands = self.command_panel = ttk.Frame(panel)
         commands.pack(fill="x", pady=(7, 3))
         keys = (
             ("input", "Input", "TButton"), ("antenna", "Antenna", "TButton"),
@@ -151,12 +139,12 @@ class Monitor:
         for index, (action, label, style) in enumerate(keys):
             self.add_control(commands, action, label, style, index // 8, index % 8)
         self.vendor_buttons = []
-        for col, name in enumerate(("Tune ↗", "AUX 1 ↗", "AUX 2 ↗"), 5):
-            button = ttk.Button(commands, text=name, command=self.open_web)
+        for col, name in enumerate(("Tune (SPE)", "AUX 1 (SPE)", "AUX 2 (SPE)"), 5):
+            button = ttk.Button(commands, text=name, width=0, command=self.open_web)
             button.grid(row=1, column=col, sticky="ew", padx=2, pady=2)
             button.state(["disabled"])
             self.vendor_buttons.append(button)
-        self.control_note = ttk.Label(panel, text="Connect for controls • ↗ opens the SPE LAN web panel.",
+        self.control_note = ttk.Label(panel, text="Connect for controls • Tune and AUX open the SPE LAN web panel.",
                                       style="Small.TLabel")
         self.control_note.pack(fill="x", pady=(0, 3))
 
@@ -168,8 +156,8 @@ class Monitor:
         self.settings.transient(panel.winfo_toplevel())
         self.settings.protocol("WM_DELETE_WINDOW", self.close_settings)
         self.settings.bind("<Escape>", lambda _: self.close_settings())
-        self.settings.geometry("860x500")
-        self.settings.minsize(640, 430)
+        self.settings.geometry("860x540")
+        self.settings.minsize(720, 500)
         settings_body = ttk.Frame(self.settings, padding=12)
         settings_body.pack(fill="both", expand=True)
         settings_footer = ttk.Frame(settings_body)
@@ -178,10 +166,37 @@ class Monitor:
                    command=self.close_settings).pack(side="right")
         self.settings_tabs = ttk.Notebook(settings_body)
         self.settings_tabs.pack(fill="both", expand=True)
+        self.connection_tab = ttk.Frame(self.settings_tabs, padding=18)
         options = ttk.Frame(self.settings_tabs, padding=14)
         self.segments = ttk.Frame(self.settings_tabs, padding=8)
+        self.settings_tabs.add(self.connection_tab, text="Connection")
         self.settings_tabs.add(options, text="Front panel")
         self.settings_tabs.add(self.segments, text="ATU / filter segments")
+        fields = self.connection_tab
+        fields.columnconfigure(1, weight=1)
+        ttk.Label(fields, text="Connection type").grid(row=0, column=0, sticky="w", padx=(0, 18), pady=8)
+        self.transport = ttk.Combobox(fields, values=("USB / serial", "SPE LAN-UNIT"),
+                                      state="readonly", width=22)
+        self.transport.set("USB / serial")
+        self.transport.grid(row=0, column=1, sticky="w", pady=8)
+        self.transport.bind("<<ComboboxSelected>>", self.transport_changed)
+        self.endpoint_label = ttk.Label(fields, text="Serial / COM port")
+        self.endpoint_label.grid(row=1, column=0, sticky="w", padx=(0, 18), pady=8)
+        self.port = ttk.Combobox(fields, width=22, postcommand=self.scan)
+        self.port.grid(row=1, column=1, sticky="w", pady=8)
+        self.address = ttk.Entry(fields, width=24)
+        self.address.grid(row=1, column=1, sticky="w", pady=8)
+        self.address.grid_remove()
+        self.scan()
+        self.browser = ttk.Button(fields, text="Open SPE LAN web panel", command=self.open_web)
+        self.browser.grid(row=2, column=1, sticky="w", pady=8)
+        self.browser.state(["disabled"])
+        self.browser.grid_remove()
+        self.connection_hint = ttk.Label(fields, text="Choose your amplifier's COM port, then close Settings and press Connect.",
+                                         wraplength=560, style="Small.TLabel")
+        self.connection_hint.grid(row=3, column=0, columnspan=2, sticky="w", pady=12)
+        self.connection_error = ttk.Label(fields, text="", foreground="#FFB84D", wraplength=560)
+        self.connection_error.grid(row=4, column=0, columnspan=2, sticky="w", pady=5)
         options.columnconfigure(1, weight=1)
         self.meter_demo = tk.BooleanVar(value=False)
         self.temp_scale = ttk.Combobox(options, state="readonly", width=15,
@@ -284,14 +299,16 @@ class Monitor:
         self.timer = panel.after(100, self.tick)
 
     def add_control(self, parent, action, label, style, row, col):
-        button = ttk.Button(parent, text=label, style=style,
+        button = ttk.Button(parent, text=label, style=style, width=0,
                             command=lambda a=action: self.request_control(a))
-        parent.columnconfigure(col, weight=1)
+        parent.columnconfigure(col, weight=1, uniform="amp_key" if parent is self.command_panel else "")
         button.grid(row=row, column=col, sticky="ew", padx=2, pady=2)
         button.state(["disabled"])
         self.controls[action] = button
 
-    def open_settings(self):
+    def open_settings(self, tab=None):
+        if tab is not None:
+            self.settings_tabs.select(tab)
         self.settings.deiconify()
         self.settings.lift()
         self.settings.focus_set()
@@ -308,8 +325,6 @@ class Monitor:
         except (ImportError, OSError):
             ports = []
         self.port.configure(values=ports)
-        if ports and not self.port.get():
-            self.port.set(ports[0])
 
     def set_image(self, image):
         for i in range(len(self.rows)):
@@ -384,19 +399,27 @@ class Monitor:
                 self.grid.see(str(hits[0]))
 
     def transport_changed(self, *_):
-        if self.transport.get() == "SPE LAN-UNIT":
-            self.port.pack_forget()
-            self.address.pack(side="left", before=self.connect)
-            self.browser.state(["!disabled"])
+        lan = self.transport.get() == "SPE LAN-UNIT"
+        self.connection_error.configure(text="")
+        if lan:
+            self.port.grid_remove()
+            self.address.grid()
+            self.endpoint_label.configure(text="LAN-UNIT IPv4 address")
+            self.connection_hint.configure(text="Enter the LAN-UNIT address from its System Info. "
+                "Use a trusted local network or VPN. Close Settings and press Connect.")
+            self.browser.grid()
         else:
-            self.address.pack_forget()
-            self.port.pack(side="left", before=self.connect)
-            self.browser.state(["disabled"])
+            self.address.grid_remove()
+            self.port.grid()
+            self.endpoint_label.configure(text="Serial / COM port")
+            self.connection_hint.configure(text="Choose your amplifier's COM port, then close Settings and press Connect.")
+            self.browser.grid_remove()
         self.refresh_vendor_buttons()
 
     def refresh_vendor_buttons(self):
         available = (self.transport.get() == "SPE LAN-UNIT"
                      and "amp" not in self.feeds and not self.retired)
+        self.browser.state(["!disabled"] if available else ["disabled"])
         for button in self.vendor_buttons:
             button.state(["!disabled"] if available else ["disabled"])
 
@@ -433,7 +456,7 @@ class Monitor:
         self.port.configure(state="normal")
         self.address.configure(state="normal")
         self.connect.configure(text="Connect")
-        self.browser.state(["!disabled"] if self.transport.get() == "SPE LAN-UNIT" else ["disabled"])
+        self.refresh_vendor_buttons()
         self.display(None, message)
         self.control_note.configure(text="Controls disabled • reconnect to obtain fresh status.")
 
@@ -453,8 +476,11 @@ class Monitor:
                     raise ValueError("Select a USB / serial port first")
                 endpoint = Endpoint("USB", device)
         except ValueError as exc:
-            self.status.configure(text=str(exc))
+            self.status.configure(text="Connection setup required")
+            self.connection_error.configure(text=str(exc))
+            self.open_settings(self.connection_tab)
             return
+        self.connection_error.configure(text="")
         self.meter_demo.set(False)
         self.endpoint = endpoint
         self.start_feed("amp", endpoint)
@@ -464,7 +490,7 @@ class Monitor:
         self.address.configure(state="disabled")
         self.browser.state(["disabled"])
         self.refresh_vendor_buttons()
-        self.display(None, f"Connecting • {endpoint.label}")
+        self.display(None, "Connecting…")
         self.control_note.configure(text="Connecting… controls disabled")
 
     def toggle_radio(self):
@@ -577,7 +603,7 @@ class Monitor:
         stamp = time.monotonic() if observed_at is None else observed_at
         self.samples.add(data, meter_readings(data, self.temp_scale.get()), stamp)
         self.latest = data
-        self.status.configure(text=error or (f"Live • {self.endpoint.label}" if self.endpoint else "Offline"))
+        self.status.configure(text=error or ("Connected" if self.endpoint else "Offline"))
         self.refresh_controls()
         self.model = data[0] if data else ""
         self.refresh_meters()

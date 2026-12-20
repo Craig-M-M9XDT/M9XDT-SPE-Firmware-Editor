@@ -45,7 +45,7 @@ class ShellGuiTests(unittest.TestCase):
         self.shell.deck.add(page,text="Firmware editor")
         self.shell.deck.insert(0,page)
         self.page=page
-        self.shell.build_navigation()
+        self.shell.build_navigation(settings_command=self.monitor.open_settings)
         self.root.geometry("1080x780")
         self.root.deiconify()
         end=time.monotonic()+2
@@ -74,6 +74,23 @@ class ShellGuiTests(unittest.TestCase):
         self.assertEqual(s.deck.winfo_rooty(),y)
         self.assertIs(s.deck.current,self.monitor.panel)
         self.assertTrue(self.monitor.controls["operate"].instate(["disabled"]))
+
+    def test_settings_button_is_in_hidden_menu_only(self):
+        s=self.shell
+        m=self.monitor
+        self.assertIs(s.settings_button.master,s.nav)
+        s.advance(5.1,False)
+        self.root.update()
+        self.assertFalse(s.settings_button.winfo_ismapped())
+        self.now=10
+        s.reveal()
+        self.root.update()
+        self.assertTrue(s.settings_button.winfo_ismapped())
+        s.settings_button.invoke()
+        self.root.update()
+        self.assertEqual(s.header.winfo_manager(),"")
+        self.assertNotEqual(m.settings.state(),"withdrawn")
+        m.close_settings()
 
     def test_pin_switch_and_navigation_preserves_monitor(self):
         s=self.shell
