@@ -1,6 +1,10 @@
-# AmpSuite 4.7 · Offline verification
+# AmpSuite 4.8 · Verification
 
 20 December 2026 · Windows x64 package
+
+## 4.8 live connection update
+
+On 21 December 2026 a user confirmed the original 1.3K-FA V1 USB connection worked with the preview. The parser accepts its additional separator byte and fragmented replies while retaining checksum checks. Synthetic regression coverage was added; the stable build must pass CI. Other hardware functions remain unverified.
 
 ## Compatibility results
 
@@ -61,4 +65,4 @@ The offline checks used Python 3.12 on Linux with a virtual graphical display. T
 
 For local regression tests, set M9XDT_COLLECTION to a flat directory of the owner’s raw PK files. M9XDT_FIRMWARE_TEST_DIR and M9XDT_LATEST_FIRMWARE_TEST_DIR can point to that directory. M9XDT_EARLY_EDITS points to the separate folder containing three previous experimental edits. Run `python -m unittest discover -v` with a graphical display. Without those files the corresponding tests skip. No PK contents are distributed.
 
-No live amplifier connection, firmware transfer or RF operation was tested. The software is independent of SPE. Use at your own risk.
+Apart from the user-confirmed V1 USB connection above, no live amplifier connection, firmware transfer or RF operation was verified. The software is independent of SPE. Use at your own risk.
