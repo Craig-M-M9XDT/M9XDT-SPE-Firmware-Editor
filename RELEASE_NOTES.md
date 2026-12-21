@@ -1,10 +1,17 @@
-# M9XDT AmpSuite 4.7
+# M9XDT AmpSuite 4.8
 
-20 December 2026 · Windows x64
+21 December 2026 · Windows x64
 
-Download **M9XDT-AmpSuite-v4.7-Windows-x64.zip** below, extract it and start **M9XDT-AmpSuite-v4.7.exe**. No separate Python installation is required. The build is unsigned. Use **F10** for the menu and **Settings → Connection** to choose a COM port or compatible LAN-UNIT.
+Download **M9XDT-AmpSuite-v4.8-Windows-x64.zip** below, extract it and start **M9XDT-AmpSuite-v4.8.exe**. No separate Python installation is required. The build is unsigned. Use **F10** for the menu and **Settings → Connection** to choose a COM port or compatible LAN-UNIT.
 
-## What’s new since 4.5
+## New in 4.8
+
+- Original SPE Expert 1.3K-FA V1 USB status compatibility: accepts legacy 76-byte replies with the extra separator, including fragmented responses.
+- Standard 75-byte status support and checksum validation retained.
+- V1 USB connection confirmed working by a user on 21 December 2026; other hardware functions remain unverified.
+- Added synthetic regression tests for legacy framing, fragmentation and invalid replies.
+
+## Retained from 4.7
 
 - The live front panel brings together six customisable meters, USB or LAN-UNIT connections and supported amplifier controls. Use the offline meter preview to explore the display.
 - The ATU and filter table can follow a local rigctld frequency or accept a manual entry in kHz. You can export the segments to CSV.
@@ -21,8 +28,8 @@ Download **M9XDT-AmpSuite-v4.7-Windows-x64.zip** below, extract it and start **M
 
 Offline tests covered **41 files across 32 family/revision combinations** and **82 synthetic variants**. The PK5 evidence is from one real revision. Support for future layouts depends on the table checks. The simulated 22_10_24_A_V3 display still reads 10 m at 27.555 MHz.
 
-The editor saves a new local copy. Firmware transfer remains separate. No SPE firmware is bundled. Hardware, RF and update acceptance have not been tested. Independent experimental software, provided without warranty. Use at your own risk.
+The editor saves a new local copy. Firmware transfer remains separate. No SPE firmware is bundled. Apart from the user-confirmed V1 USB connection, hardware, RF and update acceptance have not been verified. Independent experimental software, provided without warranty. Use at your own risk.
 
-[User guide](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/README.md) · [Offline test results](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.7/docs/VERIFICATION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
+[User guide](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8/README.md) · [Offline test results](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8/docs/VERIFICATION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
 
 73, Craig M9XDT
