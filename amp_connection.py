@@ -99,7 +99,8 @@ def parse_status(packet):
     if len(packet) not in (75, 76) or not packet.startswith(HEADER) or packet[-2:] != b"\r\n":
         raise ValueError("Invalid status frame")
     if len(packet) == 76:
-        if packet[73:74] != b"," or packet[5:8] != b"13K":
+        # 1.3K-FA and 2K-FA can append a comma after the two checksum bytes.
+        if packet[73:74] != b"," or packet[5:8] not in (b"13K", b"20K"):
             raise ValueError("Invalid legacy status frame")
         packet = packet[:73] + packet[74:]
     payload = packet[4:71]

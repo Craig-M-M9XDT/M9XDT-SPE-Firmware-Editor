@@ -1,0 +1,60 @@
+name: AmpSuite 4.8 2K-FA USB test
+on:
+  push:
+    branches: ['test/ampsuite-4.8-2k-usb']
+
+permissions:
+  contents: read
+
+env:
+  APP: M9XDT-AmpSuite-v4.8-2K-USB-Test
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build dependencies
+        run: python -m pip install pyinstaller==6.11.1 pillow==13.0.0 pyserial==3.5
+      - name: Test desktop application
+        run: python -m unittest discover -v
+      - name: Build portable Windows app
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name $env:APP --hidden-import PIL.WebPImagePlugin --add-data "assets;assets" --add-data "firmware_index.json;." spe_firmware_editor.py
+      - name: Launch packaged intro and front panel
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "dist/$env:APP.exe"
+          $process = Start-Process -FilePath $exe -ArgumentList '--gui-smoke-test' -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            throw 'GUI smoke test timed out'
+          }
+          if ($process.ExitCode -ne 0) { throw "GUI smoke test failed ($($process.ExitCode))" }
+          New-Item -ItemType Directory -Path bundle -Force | Out-Null
+          Copy-Item $exe,LICENSE -Destination bundle
+          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $env:APP.exe" | Set-Content -Path bundle/SHA256SUMS.txt -Encoding ascii
+          Write-Host "Test EXE SHA256 $hash"
+          @'
+          AmpSuite 4.8 for Windows x64 | 2K-FA USB test
+          Extract all files before starting. This unsigned build runs separately.
+          The window still displays v4.8. Use the EXE with 2K-USB-Test in its name.
+          Close SPE Term and other amplifier software. Keep the amplifier in standby.
+          Press F10, open Settings > Connection and select USB / serial.
+          Choose the amplifier's COM port, close Settings and press Connect.
+          Check that model, standby, band and temperature match the amplifier.
+          This build also accepts 2K-FA status replies with a comma after the checksum.
+          No firmware update or transmission is required. No hardware test is implied.
+          '@ | Set-Content -Path bundle/START-HERE.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M9XDT-AmpSuite-v4.8-2K-USB-Test-Windows-x64
+          path: bundle/*
+          if-no-files-found: error
