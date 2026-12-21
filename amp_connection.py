@@ -96,8 +96,12 @@ def open_endpoint(endpoint):
 
 def parse_status(packet):
     # SPE Application Programmer's Guide, pp. 8-9.
-    if len(packet) != 75 or not packet.startswith(HEADER) or packet[-2:] != b"\r\n":
+    if len(packet) not in (75, 76) or not packet.startswith(HEADER) or packet[-2:] != b"\r\n":
         raise ValueError("Invalid status frame")
+    if len(packet) == 76:
+        if packet[73:74] != b"," or packet[5:8] != b"13K":
+            raise ValueError("Invalid legacy status frame")
+        packet = packet[:73] + packet[74:]
     payload = packet[4:71]
     if sum(payload) != int.from_bytes(packet[71:73], "little"):
         raise ValueError("Status checksum failed")
@@ -137,7 +141,22 @@ def write_frame(port, frame):
 def read_status(port):
     port.reset_input_buffer()
     write_frame(port, REQUEST)
-    return parse_status(read_frame(port, HEADER, 75))
+    data = bytearray()
+    deadline = time.monotonic() + .75
+    while time.monotonic() < deadline:
+        data.extend(port.read(76))
+        start = data.find(HEADER)
+        if start >= 0:
+            candidate = data[start:]
+            if len(candidate) >= 75:
+                try:
+                    return parse_status(bytes(candidate[:75]))
+                except ValueError:
+                    if len(candidate) >= 76:
+                        return parse_status(bytes(candidate[:76]))
+        if len(data) > 304:
+            data = data[-76:]
+    raise ValueError("No valid complete status reply")
 
 
 def control_allowed(action, status):
