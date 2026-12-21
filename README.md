@@ -1,12 +1,12 @@
-# M9XDT AmpSuite 4.7
+# M9XDT AmpSuite 4.8
 
-Windows x64 · 20 December 2026 · Craig Magee, M9XDT
+Windows x64 · 21 December 2026 · Craig Magee, M9XDT
 
-[Download AmpSuite v4.7 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.7/M9XDT-AmpSuite-v4.7-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.7)
+[Download AmpSuite v4.8 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8/M9XDT-AmpSuite-v4.8-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8)
 
 AmpSuite brings live SPE Expert monitoring and control together with an offline editor for compatible PK1–PK5 firmware.
 
-Extract the Windows ZIP and run **M9XDT-AmpSuite-v4.7.exe**. This portable build includes Python, Tk, Pillow, pySerial and the animation. The Windows executable is unsigned. The source includes a separate Windows build script. No manufacturer firmware or installer is bundled.
+Extract the Windows ZIP and run **M9XDT-AmpSuite-v4.8.exe**. This portable build includes Python, Tk, Pillow, pySerial and the animation. The Windows executable is unsigned. The source includes a separate Windows build script. No manufacturer firmware or installer is bundled.
 
 The 15-second M9XDT intro plays once on startup. Click or press Esc, Enter or Space to skip it. Use **About → Replay M9XDT intro** to watch it again. The command-line option `--no-intro` opens the dashboard directly.
 
@@ -40,7 +40,7 @@ AmpSuite supports live monitoring and controls separately from offline package e
 
 Press F10 or move the pointer to the top edge for the menu. Use F11 for full screen. Under **Settings → Connection**, explicitly select the USB COM port or enter a compatible SPE LAN-UNIT address. Close Settings and press **Connect**. Use one control client at a time. The connection is optional for file editing.
 
-**Settings → Front panel** includes the offline meter preview, analogue and segmented views, meter colours and background. Preview readings do not enable controls. **Settings → ATU / filter segments** can track a local rigctld source. Slot and filter IDs belong to the user-selected file. They do not confirm that the connected amp is running it. Live operation and radio interfaces were not tested on hardware for this build.
+**Settings → Front panel** includes the offline meter preview, analogue and segmented views, meter colours and background. Preview readings do not enable controls. **Settings → ATU / filter segments** can track a local rigctld source. Slot and filter IDs belong to the user-selected file. They do not confirm that the connected amp is running it. The 1.3K-FA V1 USB connection fix was confirmed working by a user on 21 December 2026. Standard 75-byte and legacy 76-byte status frames are supported with checksum validation. Other hardware and radio-interface combinations remain unverified.
 
 [Predistortion notes](docs/PREDISTORTION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
 
