@@ -39,6 +39,23 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(read_status(port)[0], "2K-FA")
         port.write.assert_called_once_with(REQUEST)
 
+    def test_legacy_13k_status(self):
+        payload = EXAMPLE.replace(b"20K", b"13K")
+        standard = frame(payload)
+        legacy = standard[:-2] + b"," + standard[-2:]
+        self.assertEqual(len(legacy), 76)
+        self.assertEqual(parse_status(legacy), parse_status(standard))
+        port = Mock()
+        port.write.side_effect = len
+        port.read.side_effect = [legacy[:75], legacy[75:]]
+        self.assertEqual(read_status(port)[0], "1.3K-FA")
+        port.write.assert_called_once_with(REQUEST)
+        for bad in (legacy[:71] + bytes([legacy[71] ^ 1]) + legacy[72:],
+                    legacy[:73] + b";" + legacy[74:],
+                    frame(EXAMPLE)[:-2] + b",\r\n"):
+            with self.assertRaises(ValueError):
+                parse_status(bad)
+
     def test_boundaries(self):
         row = SimpleNamespace(band=4, low=14000, high=14049, slot=92, filter=0)
         rows = segment_rows(SimpleNamespace(sub=[row]))
