@@ -1,0 +1,126 @@
+name: AmpSuite 4.8.3 mobile platform previews
+on:
+  push:
+    branches: ['build/ampsuite-v4.8.3-cross-platform']
+    paths: ['mobile/**', '.github/workflows/cross-platform-mobile.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mobile-core-tests:
+    if: github.ref == 'refs/heads/build/ampsuite-v4.8.3-cross-platform'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test shared LAN-client core
+        run: |
+          python -m py_compile mobile/main.py mobile/mobile_core.py
+          PYTHONPATH=.:mobile python -m unittest discover -s mobile -p test_mobile_core.py -v
+  android:
+    needs: mobile-core-tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare Android compiler and packaging tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jdk zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev
+          python -m pip install buildozer==1.5.0 Cython==0.29.34 virtualenv
+          java -version
+      - name: Stage mobile source with the unchanged desktop protocol
+        run: |
+          mkdir -p mobile-stage out
+          cp mobile/main.py mobile/mobile_core.py mobile/buildozer.spec amp_connection.py mobile-stage/
+      - name: Build debug-signed APK
+        working-directory: mobile-stage
+        run: buildozer android debug
+      - name: Verify and archive APK
+        run: |
+          set -euo pipefail
+          apk="$(find mobile-stage/bin -name '*.apk' -type f -print -quit)"
+          test -n "$apk"
+          unzip -tq "$apk"
+          cp "$apk" out/M9XDT-AmpSuite-v4.8.3-Android-Preview.apk
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmpSuite-v4.8.3-Android-Preview
+          path: out/*
+          if-no-files-found: error
+  ios:
+    needs: mobile-core-tests
+    runs-on: macos-15
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare iOS toolchain
+        run: |
+          set -euo pipefail
+          brew install autoconf automake libtool pkg-config
+          python -m pip install Cython==3.0.11 kivy-ios
+          xcodebuild -version
+      - name: Stage mobile source with unchanged desktop protocol
+        run: |
+          mkdir -p mobile-stage out
+          cp mobile/main.py mobile/mobile_core.py amp_connection.py mobile-stage/
+      - name: Compile Kivy distribution and generate Xcode project
+        run: |
+          toolchain build kivy
+          toolchain create AmpSuite "$PWD/mobile-stage"
+      - name: Configure local-network permission and build unsigned device app
+        run: |
+          set -euo pipefail
+          project="$(find . -maxdepth 3 -type d -name '*.xcodeproj' -print -quit)"
+          test -n "$project"
+          project_dir="$(dirname "$project")"
+          python - "$project_dir" <<'PY'
+          from pathlib import Path
+          import plistlib, sys
+          options = list(Path(sys.argv[1]).rglob("*-Info.plist")) + list(Path(sys.argv[1]).rglob("Info.plist"))
+          assert options, "App Info.plist not found"
+          for p in options:
+              data = plistlib.loads(p.read_bytes())
+              data["NSLocalNetworkUsageDescription"] = "Connect to your SPE amplifier only when you select Connect."
+              p.write_bytes(plistlib.dumps(data))
+          PY
+          scheme="$(xcodebuild -project "$project" -list -json | python -c 'import json,sys; print(json.load(sys.stdin)["project"]["schemes"][0])')"
+          xcodebuild -project "$project" -scheme "$scheme" -configuration Release -sdk iphoneos -derivedDataPath "$PWD/ios-derived" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=uk.m9xdt.ampsuite MARKETING_VERSION=4.8.3 CURRENT_PROJECT_VERSION=483 build
+      - name: Package unsigned IPA for later signing
+        run: |
+          set -euo pipefail
+          app="$(find ios-derived/Build/Products/Release-iphoneos -maxdepth 1 -type d -name '*.app' -print -quit)"
+          test -n "$app"
+          python - "$app/Info.plist" <<'PY'
+          import plistlib,sys
+          with open(sys.argv[1],"rb") as f: p=plistlib.load(f)
+          assert p["NSLocalNetworkUsageDescription"]
+          assert p["CFBundleIdentifier"]=="uk.m9xdt.ampsuite"
+          PY
+          mkdir -p Payload
+          ditto "$app" "Payload/AmpSuite.app"
+          zip -qry out/M9XDT-AmpSuite-v4.8.3-iOS-Unsigned.ipa Payload
+          unzip -tq out/*.ipa
+          (cd out && shasum -a 256 *.ipa > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmpSuite-v4.8.3-iOS-Unsigned-Preview
+          path: out/*
+          if-no-files-found: error
