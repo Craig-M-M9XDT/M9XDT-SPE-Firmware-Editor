@@ -1,0 +1,98 @@
+name: AmpSuite 4.8.3 desktop platform previews
+on:
+  push:
+    branches: ['build/ampsuite-v4.8.3-cross-platform']
+    paths: ['.github/workflows/cross-platform-desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.ref == 'refs/heads/build/ampsuite-v4.8.3-cross-platform'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: Linux-x64
+            machine: x86_64
+          - runner: macos-15-intel
+            target: macOS-Intel
+            machine: x86_64
+          - runner: macos-15
+            target: macOS-AppleSilicon
+            machine: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      APP: M9XDT-AmpSuite-v4.8.3
+      TARGET: ${{ matrix.target }}
+      MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify runner and install dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c 'import os,platform; assert platform.machine() == os.environ["MACHINE"], platform.machine()'
+          python -m pip install pyinstaller==6.11.1 pillow==13.0.0 pyserial==3.5
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth python3-tk
+          fi
+          python -c 'import tkinter, serial, PIL; print(tkinter.TkVersion, serial.VERSION, PIL.__version__)'
+      - name: Run application tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a python -m unittest discover -v
+          else
+            python -m unittest discover -v
+          fi
+      - name: Package the existing desktop application
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            python -m PyInstaller --noconfirm --clean --onefile --name "$APP" --hidden-import PIL.WebPImagePlugin --add-data 'assets:assets' --add-data 'firmware_index.json:.' spe_firmware_editor.py
+          else
+            python -m PyInstaller --noconfirm --clean --onedir --windowed --name "$APP" --osx-bundle-identifier uk.m9xdt.ampsuite --hidden-import PIL.WebPImagePlugin --add-data 'assets:assets' --add-data 'firmware_index.json:.' spe_firmware_editor.py
+          fi
+      - name: Smoke-test the packaged GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            timeout 120 xvfb-run -a "dist/$APP" --gui-smoke-test
+          else
+            python -c 'import os,subprocess; n=os.environ["APP"]; subprocess.run([f"dist/{n}.app/Contents/MacOS/{n}", "--gui-smoke-test"], check=True, timeout=120)'
+          fi
+      - name: Create tested preview archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p preview out
+          cp README.md RELEASE_NOTES.md LICENSE preview/
+          cp -R docs preview/
+          printf '%s\n' 'Cross-platform preview of v4.8.3. Hardware testing remains required. macOS application is not Developer ID/notarized.' > preview/PLATFORM-NOTES.txt
+          if [ "$RUNNER_OS" = Linux ]; then
+            cp "dist/$APP" preview/
+            (cd preview && tar -czf "../out/$APP-$TARGET.tar.gz" .)
+            tar -tzf "out/$APP-$TARGET.tar.gz"
+          else
+            ditto "dist/$APP.app" "preview/$APP.app"
+            ditto -c -k --keepParent preview "out/$APP-$TARGET.zip"
+            unzip -tq "out/$APP-$TARGET.zip"
+          fi
+          (cd out && shasum -a 256 "$APP-$TARGET".* > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmpSuite-v4.8.3-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
