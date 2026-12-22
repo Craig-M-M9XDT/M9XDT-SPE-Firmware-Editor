@@ -2,6 +2,7 @@
 
 This is purely presentation: no device values enter the background renderer.
 """
+import math
 from PIL import Image, ImageDraw, ImageChops
 from meter_appearance import mix
 
@@ -79,33 +80,41 @@ def render_surface(width, height, face, accent, artwork=None):
     return im.resize((width,height),Image.Resampling.LANCZOS)
 
 
+def dial_point(dial, fraction, scale=1):
+    """Shared geometry for the scale, live needle and peak marker."""
+    cx, cy, rx, ry = dial
+    angle = math.radians(156 - 132*fraction)
+    return cx + math.cos(angle)*rx*scale, cy - math.sin(angle)*ry*scale
+
+
 def draw_scale(image, dial, ticks, face, accent, ink, muted):
     """Bake the scale into the cached background, including antialiased ticks."""
-    import math
     from PIL import ImageFont
-    cx, cy, radius = dial
+    cx, cy, rx, ry = dial
+    wide = rx > ry
     try:
-        font = ImageFont.truetype("segoeui.ttf", 22)
+        font = ImageFont.truetype("segoeui.ttf", 26 if wide and ry >= 90 else 22)
     except OSError:
         font = ImageFont.load_default(size=21)
     # Scale only the dial area, leaving the rest of the glass untouched.
-    l, t = int(cx - radius - 6), int(cy - radius - 6)
-    bounds = (l, t, int(cx + radius + 7), int(cy + 3))
+    l, t = int(cx - rx - 6), int(cy - ry - 6)
+    bounds = (l, t, int(cx + rx + 7), int(cy + 3))
     area = image.crop(bounds)
     layer = area.resize((area.width*2, area.height*2), Image.Resampling.BILINEAR)
     pen = ImageDraw.Draw(layer)
     def point(f, scale):
-        angle = math.radians(156-132*f)
-        return (round(2*(cx-l+math.cos(angle)*radius*scale)),
-                round(2*(cy-t-math.sin(angle)*radius*scale)))
-    box = tuple(round(2*v) for v in (cx-l-radius,cy-t-radius,cx-l+radius,cy-t+radius))
-    pen.arc(box,204,336,fill=mix(face,"#09121e",.7),width=12)
-    pen.arc(box,204,336,fill=mix(ink,accent,.63),width=4)
+        x, y = dial_point(dial, f, scale)
+        return round(2*(x-l)), round(2*(y-t))
+    box = tuple(round(2*v) for v in (cx-l-rx, cy-t-ry, cx-l+rx, cy-t+ry))
+    pen.arc(box, 204, 336, fill=mix(face,"#09121e",.7), width=12)
+    pen.arc(box, 204, 336, fill=mix(ink,accent,.63), width=4)
     low, high = ticks[0], ticks[-1]
+    divisions = 10 if wide else 5
     for a, b in zip(ticks, ticks[1:]):
-        for n in range(1, 5):
-            f = (a+(b-a)*n/5-low)/(high-low)
-            pen.line((point(f,.90),point(f,.98)), fill=muted, width=2)
+        for n in range(1, divisions):
+            f = (a+(b-a)*n/divisions-low)/(high-low)
+            inner = (.86 if n == 5 else .92) if wide else .90
+            pen.line((point(f, inner), point(f, .98)), fill=muted, width=2)
     for tick in ticks:
         f = (tick-low)/(high-low)
         pen.line((point(f,.84),point(f,1)),fill=ink,width=4)

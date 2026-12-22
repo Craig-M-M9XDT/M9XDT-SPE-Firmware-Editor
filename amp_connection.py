@@ -13,6 +13,7 @@ REQUEST = bytes.fromhex("55 55 55 01 90 90")
 HEADER = bytes.fromhex("AA AA AA 43")
 LCD_REQUEST = bytes.fromhex("55 55 55 01 80 80")
 LCD_HEADER = bytes.fromhex("AA AA AA 6A 01 95 FE")
+BACKLIGHT_KEYS = {"light_on": 0x82, "light_off": 0x83}
 MENU_KEYS = {"cat": 0x0E, "left": 0x0F, "right": 0x10, "set": 0x11}
 MODELS = {"13K": "1.3K-FA", "15K": "1.5K-FA", "20K": "2K-FA"}
 ATU = {"a": "Enabled", "b": "Bypass", "t": "Tunable"}
@@ -25,7 +26,7 @@ LOCAL_NETWORKS = tuple(ipaddress.ip_network(value) for value in
 # Individual documented front-panel actions. No arbitrary key entry.
 COMMANDS = {"standby": 0x0D, "operate": 0x0D, "input": 0x01,
             "antenna": 0x04, "power": 0x0B, "display": 0x0C,
-            "light_on": 0x82, "light_off": 0x83,
+            **BACKLIGHT_KEYS,
             "band_down": 0x02, "band_up": 0x03,
             "inductance_down": 0x05, "inductance_up": 0x06,
             "capacitance_down": 0x07, "capacitance_up": 0x08,
@@ -277,6 +278,10 @@ def control_allowed(action, status, *, panel_key=False):
     return True
 
 
+class _AckError(ValueError):
+    """Missing or invalid reply after a complete key write."""
+
+
 def _press_once(port, action):
     """Acknowledge one key. Retrying could undo the action."""
     code = COMMANDS[action]
@@ -284,9 +289,12 @@ def _press_once(port, action):
     write_frame(port, b"\x55\x55\x55\x01" + body)
     # Check the ACK before claiming the command was received.
     ack = b"\xAA\xAA\xAA\x01" + body
-    reply = read_frame(port, b"\xAA\xAA\xAA\x01", 6, timeout=.75)
+    try:
+        reply = read_frame(port, b"\xAA\xAA\xAA\x01", 6, timeout=.75)
+    except ValueError as exc:
+        raise _AckError(str(exc)) from exc
     if reply != ack:
-        raise ValueError("Unexpected acknowledgment")
+        raise _AckError("Unexpected acknowledgment")
 
 
 def perform_control(port, action, stop, expires, *, cancelled=None, model=None, expected_tune=None,
@@ -361,6 +369,24 @@ def perform_control(port, action, stop, expires, *, cancelled=None, model=None, 
         return status, "Control unavailable in current amplifier state"
     if expired():
         return status, "Request expired"
+    if action in BACKLIGHT_KEYS:
+        # Backlight commands are independent of SET. Status has no backlight
+        # field. Only an exact ACK proves receipt, never the LCD brightness.
+        label = "ON" if action == "light_on" else "OFF"
+        try:
+            _press_once(port, action)
+        except _AckError:
+            # A missing or mismatched echo is inconclusive. Ask for status
+            # once, never repeat the light command or relax other key checks.
+            if stop.is_set():
+                raise
+            note = f"LCD {label} unconfirmed • no matching reply"
+        else:
+            note = f"LCD {label} acknowledged • check the amplifier display"
+        result = read_status(port)
+        if result[0] != status[0]:
+            raise ValueError("Amplifier changed during backlight request")
+        return result, note
     _press_once(port, action)
     if auto and on_tune_ack is not None and status[0] == "2K-FA":
         on_tune_ack()

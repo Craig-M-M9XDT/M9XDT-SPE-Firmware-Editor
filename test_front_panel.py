@@ -20,6 +20,7 @@ class SimulatedAmp:
         self.screen = screen_frame("Standby")
         self.closed = False
         self.bad_ack = False
+        self.no_light_ack = False
         self.accept_standby = True
         self.light_on_tune = False
         self.reads = 0
@@ -37,7 +38,9 @@ class SimulatedAmp:
             self.keys.append(packet)
             code = packet[4]
             self.reply = bytes((170, 170, 170, 1, code, code if not self.bad_ack else 0))
-            if code == 9 and self.light_on_tune:
+            if self.no_light_ack and code in (0x82, 0x83):
+                self.reply = b""
+            elif code == 9 and self.light_on_tune:
                 self.screen = screen_frame("Standby", flags=0xb801)
             elif code == 13 and self.accept_standby:
                 self.data = self.data.replace(b"O,R", b"S,R")
@@ -125,6 +128,65 @@ class PanelWorkflow(unittest.TestCase):
         self.assertEqual([p.hex() for p in self.amp.keys],
                          ["555555011111", "555555011010", "555555010f0f"])
         self.assertFalse(self.m.controls["operate"].instate(["disabled"]))
+
+    def test_lcd_light_buttons_with_amp_menu_open(self):
+        m = self.m
+        menu = self.connect_and_open()
+        self.wait_for(menu.can_press)
+        m.open_settings(m.front_panel_tab)
+        for key, label in (("light_on", "ON"), ("light_off", "OFF")):
+            button = m.controls[key]
+            self.wait_for(button.winfo_ismapped)
+            self.assertFalse(button.instate(["disabled"]))
+            button.invoke()
+            button.invoke()
+            self.assertTrue(m.pending)
+            self.assertIn(label, m.backlight_note.cget("text"))
+            self.wait_for(lambda: not m.pending)
+            self.assertIn(label + " acknowledged", m.backlight_note.cget("text"))
+            self.assertTrue(m.backlight_note.winfo_ismapped())
+            self.assertIs(m.menu, menu)
+        self.assertEqual([key.hex() for key in self.amp.keys], ["555555018282", "555555018383"])
+        self.assertTrue(m.controls["operate"].instate(["disabled"]))
+        self.amp.data = self.amp.data.replace(b"S,R", b"O,T")
+        self.wait_for(lambda: m.latest[2] == "TX")
+        for key in ("light_on", "light_off"):
+            self.assertTrue(m.controls[key].instate(["disabled"]))
+            m.controls[key].invoke()
+        self.assertIn("RX", m.backlight_note.cget("text"))
+        self.assertEqual(len(self.amp.keys), 2)
+
+    def test_lcd_missing_reply_keeps_live_status_and_no_repeat(self):
+        m = self.m
+        self.assertTrue(m.controls["light_on"].instate(["disabled"]))
+        self.amp.data = self.amp.data.replace(b"S,R", b"O,R")
+        self.amp.no_light_ack = True
+        m.connect.invoke()
+        self.wait_for(lambda: m.latest)
+        m.controls["light_on"].invoke()
+        self.wait_for(lambda: not m.pending)
+        self.assertIsNotNone(m.latest)
+        self.assertIn("ON unconfirmed", m.backlight_note.cget("text"))
+        self.assertFalse(self.amp.closed)
+        self.amp.no_light_ack = False
+        m.controls["light_off"].invoke()
+        self.wait_for(lambda: not m.pending)
+        self.assertIn("OFF acknowledged", m.backlight_note.cget("text"))
+        self.assertEqual([k.hex() for k in self.amp.keys], ["555555018282", "555555018383"])
+        m.connect.invoke()
+        self.assertNotIn("acknowledged", m.backlight_note.cget("text"))
+
+    def test_lcd_menu_shortcut_does_not_press_setup_or_change_brightness(self):
+        m = self.m
+        m.connect.invoke()
+        self.wait_for(lambda: m.latest)
+        m.open_settings(m.front_panel_tab)
+        m.backlight_menu.invoke()
+        self.assertIsNotNone(m.menu)
+        self.wait_for(m.menu.can_press)
+        self.assertEqual(m.settings.state(), "withdrawn")
+        self.assertIn("DISPLAY", m.menu.feedback.cget("text"))
+        self.assertEqual(self.amp.keys, [])
 
     def test_direct_tune_on_usb_cancel_then_confirm_once(self):
         m = self.m
@@ -318,6 +380,42 @@ class PanelWorkflow(unittest.TestCase):
         self.assertFalse(self.amp.keys)
         self.assertIn("changed", self.m.control_note.cget("text"))
 
+    def test_wide_power_meter_and_atu_only_on_both_layouts(self):
+        m = self.m
+        self.amp.data = (EXAMPLE.replace(b"S,R", b"O,T").replace(b"00,1a,0r,L", b"09,1t,0r,H")
+                         .replace(b"0000, 0.00, 0.00, 0.0, 0.0", b"1200, 1.12, 3.14,48.1,27.6"))
+        m.connect.invoke()
+        self.wait_for(lambda: m.latest and m.latest[2] == "TX")
+        for layout in ("Analogue", "Segmented bars"):
+            m.appearance.layout = layout
+            with patch("live_amp.save_appearance"):
+                m.apply_appearance()
+            self.root.update()
+            rf, atu, voltage, current, temp = m.meters
+            self.assertEqual(len(m.samples.peaks(time.monotonic())), 5)
+            self.assertEqual([v.reading.readout for v in (rf, atu, voltage, current)],
+                             ["1200 W", "1.12", "48.1 V", "27.6 A"])
+            self.assertEqual(temp.reading.value, 33)
+            self.assertEqual(m.values[10].cget("text"), "1.12")
+            self.assertEqual(m.values[12].cget("text"), "48.1")
+            self.assertEqual(m.values[15].cget("text"), "N / N")
+            labels = [w.cget("text") for w in m.values[10].master.winfo_children()]
+            self.assertNotIn("ANT SWR", labels)
+            self.assertNotIn("3.14", labels)
+            self.assertEqual(rf.winfo_x(), voltage.winfo_x())
+            self.assertEqual(rf.winfo_x()+rf.winfo_width(), current.winfo_x()+current.winfo_width())
+            self.assertEqual(atu.winfo_x(), temp.winfo_x())
+            self.assertEqual(atu.winfo_width(), temp.winfo_width())
+            self.assertGreaterEqual(rf.winfo_width(), 2*atu.winfo_width()-2)
+            self.assertAlmostEqual(rf.position, .5)
+            if layout == "Analogue":
+                self.assertGreater(rf._point(1)[0]-rf._point(0)[0], rf.winfo_width()*.75)
+                self.assertAlmostEqual(rf._point(.5)[0], rf.winfo_width()/2)
+            else:
+                self.assertEqual(len(rf.segments), 60)
+                self.assertEqual(rf.bar_states.count(1), 30)
+            self.assertEqual(self.amp.keys, [])
+
     def test_every_2k_level_on_both_layouts_in_all_rf_modes(self):
         m = self.m
         raw = list(DEMO_STATUS)
@@ -422,27 +520,27 @@ class PanelWorkflow(unittest.TestCase):
             self.assertIsNotNone(m.animation)
             reading[2], reading[4] = "RX", "0"
             reading[10:14] = ("0.00", "0.00", "0.0", "0.0")
-            before = [g.position for g in m.meters[:5]]
+            before = [g.position for g in m.meters[:-1]]
             m.display(tuple(reading), "")
             self.assertEqual(m.values[2].cget("text"), "RX")
             self.assertEqual(meter.itemcget("readout", "text"), "0.000 kW")
             self.assertEqual(m.meters[1].itemcget("readout", "text"), "—")
-            self.assertEqual(m.meters[5].reading.value, 42)
-            self.assertIsNone(m.meters[5].motion)
+            self.assertEqual(m.meters[-1].reading.value, 42)
+            self.assertIsNone(m.meters[-1].motion)
             self.assertIsNotNone(m.animation)
             self.assertFalse(m.samples.power)
             start, _, _, duration = meter.motion
             self.assertEqual(duration, 1.2)
-            for g, original in zip(m.meters[:5], before):
+            for g, original in zip(m.meters[:-1], before):
                 self.assertEqual(g.position, original)
                 self.assertTrue(g.advance(start + .6))
                 self.assertAlmostEqual(g.position, original/2, places=5)
             m.display(tuple(reading), "")
             self.assertEqual(meter.motion[0], start)
-            for g in m.meters[:5]:
+            for g in m.meters[:-1]:
                 self.assertFalse(g.advance(start + 1.25))
             self.assertEqual(meter.position, 0)
-            for g in m.meters[1:5]:
+            for g in m.meters[1:-1]:
                 self.assertIsNone(g.position)
                 self.assertFalse(g.find_withtag("needle"))
             m.display(None, "Offline")

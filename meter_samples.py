@@ -1,6 +1,7 @@
 """Display statistics from received telemetry samples, not RF measurements."""
 from collections import deque
 from analogue_meters import number
+from meter_appearance import METER_NAMES
 
 
 class MeterSamples:
@@ -8,7 +9,7 @@ class MeterSamples:
         self.power_seconds = power_seconds
         self.drag_seconds = drag_seconds
         self.power = deque()
-        self.trails = [deque() for _ in range(6)]
+        self.trails = [deque() for _ in METER_NAMES]
         self.model = None
         self.rf_ticks = None
 

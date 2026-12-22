@@ -1,3 +1,17 @@
+# AmpSuite 4.8.3 · Verification
+
+## Five-meter dashboard
+
+Synthetic 2K-FA status frames supply different SWR values at the tuner and antenna. Tests verify that only the ATU measurement reaches the dashboard, including when the antenna field is blank or zero. A missing ATU reading stays unavailable even if the antenna field contains a number. The tests also check the position and width of the RF meter, scale endpoints, colour assignments, peak history, the three lower instruments and the return to RX in both layouts.
+
+## LCD backlight
+
+The [SPE programmer’s guide, pages 5–9](https://www.spetlc.com/images/download/SPE_Application_Programmers_Guide.pdf#page=7) specifies 0x82 for the LCD backlight on command and 0x83 for off. A matching acknowledgement indicates receipt. The status fields do not include the physical light level.
+
+Tests use a simulated 2K-FA with fragmented replies. They check the exact bytes sent in RX, operation with the viewer open, blocking during TX, duplicate clicks, no reply, a mismatched echo, corrupt status, a short write and the viewer shortcut. The real brightness change has not been verified on hardware.
+
+The following hardware reports and six-meter rendering measurements relate to earlier builds.
+
 # AmpSuite 4.8.2 · Verification
 
 ## Front-panel TUNE on the 2K-FA

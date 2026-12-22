@@ -7,7 +7,10 @@ import re
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
-METER_NAMES = ("RF output", "Antenna SWR", "ATU SWR", "PA voltage", "PA current", "Temperature")
+# Keep the six stored colour slots compatible with existing installations.
+# The retired antenna meter occupied slot 1. Leave it intact on save.
+METER_NAMES = ("RF output", "ATU SWR", "PA voltage", "PA current", "Temperature")
+COLOUR_SLOTS = (0, 2, 3, 4, 5)
 FRAME_RATES = {"Smooth (60 FPS)": 60, "Balanced (30 FPS)": 30, "Instant (no animation)": 0}
 RETURN_TIMES = {"Quick (0.6 s)": .6, "Gentle (1.2 s)": 1.2, "Slow (2 s)": 2.0, "Instant": 0.0}
 RF_MODES = ("Instant", "AVG (samples)", "PEP proxy (sample peak)")
@@ -91,7 +94,7 @@ def high_contrast(face):
 
 
 class Wallpaper:
-    """One locally selected image, cropped across the six meter cards."""
+    """One locally selected image, cropped across all visible meters."""
     def __init__(self):
         self.source = None
         self.generation = 0
@@ -164,7 +167,8 @@ class AppearanceDialog(tk.Toplevel):
         ttk.Button(panel,text="Done",style="Accent.TButton",command=self.destroy).grid(row=9,column=2,sticky="e",pady=(8,0))
 
     def choose_color(self, kind):
-        indexes = range(6) if self.selection.current() == 0 else (self.selection.current()-1,)
+        choice = self.selection.current()
+        indexes = COLOUR_SLOTS if choice == 0 else (COLOUR_SLOTS[choice-1],)
         old = self.settings.face if kind=="face" else getattr(self.settings,kind)[next(iter(indexes))]
         _, picked = colorchooser.askcolor(color=old,parent=self)
         if picked:

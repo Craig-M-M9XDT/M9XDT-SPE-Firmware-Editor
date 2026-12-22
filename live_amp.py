@@ -17,10 +17,13 @@ from meter_samples import MeterSamples
 from amp_menu import AmpMenu
 from meter_appearance import (AppearanceDialog, Wallpaper, load_appearance, FRAME_RATES, RETURN_TIMES, RF_MODES, TEMP_SCALES,
                               save_appearance)
-from amp_connection import (EMPTY, Endpoint, lan_address, normal_display, panel_tune_case, read_lcd, tune_context, tune_block_reason,
-                            open_endpoint, read_status, perform_control, control_allowed)
+from amp_connection import (BACKLIGHT_KEYS, EMPTY, Endpoint, lan_address, normal_display, panel_tune_case,
+                            read_lcd, tune_context, tune_block_reason, open_endpoint, read_status,
+                            perform_control, control_allowed)
 
 POLL_INTERVAL = .2
+# These controls do not edit or navigate the current setup page.
+MENU_INDEPENDENT = {"standby", *BACKLIGHT_KEYS}
 
 def rig_frequency():
     with socket.create_connection(("127.0.0.1", 4532), timeout=.4) as conn:
@@ -163,7 +166,8 @@ class Monitor:
         self.retired = []
         self.endpoint = None
         self.latest = None
-        self.pending = False
+        self.pending = None
+        self.backlight_result = ""
         self.tune_lit = False
         self.menu = None
         self.controls = {}
@@ -197,17 +201,21 @@ class Monitor:
         self.tune_hint.pack(side="right", padx=12)
         face = ttk.Frame(panel, style="Face.TFrame", padding=6)
         face.pack(fill="x")
-        self.values = []
+        # Keep indices aligned with the wire data, including the unused field 11.
+        self.values = {}
         for i, title in enumerate(("EXPERT", "MODE", "RX / TX", "BAND ID", "OUT W", "LEVEL",
-                                   "INPUT", "TX ANT", "BANK", "ATU", "ATU SWR", "ANT SWR",
+                                   "INPUT", "TX ANT", "BANK", "ATU", "ATU SWR", None,
                                    "PA V", "PA A", "TEMP", "WARN / ALARM")):
+            if title is None:
+                continue
             col, row = i % 8, i // 8
+            span = 2 if i == 10 else 1
             face.columnconfigure(col, weight=1, uniform="readout")
             ttk.Label(face, text=title, anchor="center", style="Meter.TLabel").grid(
-                row=row*2, column=col, sticky="ew", pady=(5, 0))
+                row=row*2, column=col, columnspan=span, sticky="ew", pady=(5, 0))
             value = ttk.Label(face, text=EMPTY, width=1, anchor="center", style="Value.TLabel")
-            value.grid(row=row*2+1, column=col, sticky="ew", pady=(0, 5))
-            self.values.append(value)
+            value.grid(row=row*2+1, column=col, columnspan=span, sticky="ew", pady=(0, 5))
+            self.values[i] = value
         commands = self.command_panel = ttk.Frame(panel)
         commands.pack(fill="x", pady=(7, 3))
         keys = (
@@ -250,7 +258,7 @@ class Monitor:
         self.settings_tabs = ttk.Notebook(settings_body)
         self.settings_tabs.pack(fill="both", expand=True)
         self.connection_tab = ttk.Frame(self.settings_tabs, padding=18)
-        options = ttk.Frame(self.settings_tabs, padding=14)
+        options = self.front_panel_tab = ttk.Frame(self.settings_tabs, padding=14)
         self.segments = ttk.Frame(self.settings_tabs, padding=8)
         self.settings_tabs.add(self.connection_tab, text="Connection")
         self.settings_tabs.add(options, text="Front panel")
@@ -316,15 +324,21 @@ class Monitor:
         ttk.Button(options, text="Colours, background and needle drag…",
                    command=self.open_appearance).grid(row=6, column=0, columnspan=2, sticky="w", pady=4)
         lights = ttk.Frame(options)
-        lights.grid(row=7, column=0, columnspan=2, sticky="w", pady=4)
-        ttk.Label(lights, text="Amplifier backlight").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        lights.grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Label(lights, text="Amplifier LCD").grid(row=0, column=0, sticky="w", padx=(0, 8))
         self.add_control(lights, "light_on", "Light on", "TButton", 0, 1)
         self.add_control(lights, "light_off", "Light off", "TButton", 0, 2)
+        self.backlight_menu = ttk.Button(lights, text="Amp menu…", width=0,
+                                         command=self.open_backlight_menu, state="disabled")
+        self.backlight_menu.grid(row=0, column=3, padx=(10, 2), pady=2)
+        self.backlight_note = ttk.Label(options, text="Connect in RX to control the amplifier LCD.",
+                                        style="Small.TLabel", wraplength=640)
+        self.backlight_note.grid(row=8, column=0, columnspan=2, sticky="w", pady=(2, 6))
         ttk.Label(options, text="AVG and sample peak use the last three seconds of TX telemetry. "
                   "PEP proxy is not measured RF PEP.", style="Small.TLabel",
-                  wraplength=640).grid(row=8, column=0, columnspan=2, sticky="w", pady=4)
+                  wraplength=640).grid(row=9, column=0, columnspan=2, sticky="w", pady=4)
         ttk.Label(options, text="Return after TX affects only the needles and bars. Instant motion disables the return effect.",
-                  style="Small.TLabel", wraplength=640).grid(row=9, column=0, columnspan=2, sticky="w", pady=4)
+                  style="Small.TLabel", wraplength=640).grid(row=10, column=0, columnspan=2, sticky="w", pady=4)
 
         # Live page: only measurements and operator controls.
         self.front_panel = ttk.Frame(panel)
@@ -338,13 +352,15 @@ class Monitor:
         meter_grid = self.meter_grid = ttk.Frame(self.front_panel)
         meter_grid.pack(fill="both", expand=True)
         self.meters = []
+        # RF spans the first two columns. ATU sits above temperature.
+        positions = ((0, 0, 2), (0, 2, 1), (1, 0, 1), (1, 1, 1), (1, 2, 1))
         for index, reading in enumerate(meter_readings(None)):
-            r, c = divmod(index, 3)
+            r, c, span = positions[index]
             meter_grid.rowconfigure(r, weight=1, uniform="meter_row")
             meter_grid.columnconfigure(c, weight=1, uniform="meter_col")
             meter = AnalogueMeter(meter_grid, reading, index=index)
             meter.set_appearance(self.appearance, self.wallpaper)
-            meter.grid(row=r, column=c, sticky="nsew", padx=3, pady=3)
+            meter.grid(row=r, column=c, columnspan=span, sticky="nsew", padx=3, pady=3)
             self.meters.append(meter)
         # Resizing one card can change the shared wallpaper crop on other cards.
         self.meter_grid.bind("<Configure>", self.redraw_wallpaper)
@@ -354,6 +370,10 @@ class Monitor:
         self.chrome = (panel, bar, face, commands, self.front_panel, meter_tools, meter_grid)
         if panel.tk.call("tk", "windowingsystem") == "win32":
             panel.bind("<Configure>", self.resize_dashboard)
+            # A spanning meter may get its final size after the panel's first
+            # idle repaint. Refresh the exposed gaps again after that layout.
+            for meter in self.meters:
+                meter.bind("<Configure>", self.resize_dashboard, add="+")
 
         self.package = ttk.Label(self.segments, style="Guide.TLabel")
         self.package.pack(anchor="w", pady=(12, 5))
@@ -411,6 +431,15 @@ class Monitor:
         elif self.latest and "amp" in self.feeds and not self.pending:
             self.menu = AmpMenu(self)
             self.refresh_controls()
+
+    def open_backlight_menu(self):
+        # Only open the viewer. Never walk a series of SET keys blindly.
+        if not self.latest or self.latest[2] != "RX" or self.pending or "amp" not in self.feeds:
+            return
+        self.close_settings()
+        self.open_menu()
+        if self.menu and self.latest[0] == "2K-FA":
+            self.menu.feedback.configure(text="In Standby RX, use SET → DISPLAY to check the LCD backlight and contrast.")
 
     def open_settings(self, tab=None):
         if tab is not None:
@@ -567,13 +596,16 @@ class Monitor:
         if self.menu is not None:
             self.menu.close()
         self.endpoint = None
-        self.pending = False
+        self.pending = None
+        self.backlight_result = ""
         self.transport.configure(state="readonly")
         self.port.configure(state="normal")
         self.address.configure(state="normal")
         self.connect.configure(text="Connect")
         self.refresh_vendor_buttons()
         self.display(None, message)
+        if message.startswith("Command outcome uncertain"):
+            self.backlight_note.configure(text=message + " • reconnect to check status", foreground="#FFB84D")
         self.control_note.configure(text="Controls disabled • reconnect to obtain fresh status.")
 
     def toggle_port(self):
@@ -638,12 +670,26 @@ class Monitor:
                 hint = "TUNE ready"
         self.tune_hint.configure(text=hint, foreground="#4DD87A" if hint == "TUNE ready" else "#FFB84D")
         self.menu_button.state(["!disabled"] if ready else ["disabled"])
+        self.backlight_menu.state(["!disabled"] if ready and self.latest[2] == "RX" else ["disabled"])
+        if not self.latest or "amp" not in self.feeds:
+            light = "Connect in RX to control the amplifier LCD."
+        elif self.latest[2] != "RX":
+            light = "Return to RX to control the amplifier LCD."
+        elif self.pending in BACKLIGHT_KEYS:
+            light = "Requesting LCD " + ("ON…" if self.pending == "light_on" else "OFF…")
+        elif self.pending:
+            light = "Waiting for the amplifier…"
+        else:
+            light = self.backlight_result or "Ready to control the amplifier LCD."
+            if self.latest[0] == "2K-FA":
+                light += "  Brightness and contrast • Amp menu → SET → DISPLAY"
+        self.backlight_note.configure(text=light, foreground="#FFB84D" if "unconfirmed" in light else "#A7EAF3")
         for action, button in self.controls.items():
             if action == "tune":
                 # This opens a checked workflow. Only the worker can send the key.
                 enabled = ready and self.latest[2] == "RX" and not self.tune_lit
             else:
-                enabled = (ready and (self.menu is None or action == "standby")
+                enabled = (ready and (self.menu is None or action in MENU_INDEPENDENT)
                            and control_allowed(action, self.latest))
             button.state(["!disabled"] if enabled else ["disabled"])
 
@@ -709,7 +755,7 @@ class Monitor:
             return self.auto_tune()
         if self.pending or not control_allowed(action, self.latest) or "amp" not in self.feeds:
             return
-        if self.menu is not menu and action != "standby":
+        if self.menu is not menu and action not in MENU_INDEPENDENT:
             return
         session = self.feeds["amp"]
         expected = self.latest
@@ -753,7 +799,7 @@ class Monitor:
                                              menu.cancelled if menu else None, expected, physical))
         except queue.Full:
             return
-        self.pending = True
+        self.pending = action
         if menu is not None and action == "tune":
             menu.feedback.configure(text="Waiting for TUNE acknowledgement…")
         self.control_note.configure(text="Waiting for acknowledgment…")
@@ -837,8 +883,8 @@ class Monitor:
             wave = math.sin((now-self.demo_start)*2.4)
             source = list(DEMO_STATUS)
             source[4] = str(round(730 + 340*wave))
-            source[10:15] = (1.28+.18*wave, 1.55+.23*wave, 48.1+2*wave,
-                             24+10*wave, 42+5*wave)
+            source[10] = 1.28+.18*wave
+            source[12:15] = (48.1+2*wave, 24+10*wave, 42+5*wave)
             self.demo_due = now + POLL_INTERVAL
         else:
             self.demo_start = self.demo_due = None
@@ -853,7 +899,7 @@ class Monitor:
         readings = list(meter_readings(source, self.temp_scale.get()))
         if demo:
             avg, peak = 675.0, 1080.0
-            peaks = [1.08, 1.8, 1.48, 51, 35, 48]
+            peaks = [1.08, 1.48, 51, 35, 48]
         else:
             avg, peak = self.samples.values(now)
             peaks = self.samples.peaks(now)
@@ -880,7 +926,7 @@ class Monitor:
             drag = peaks[i] if self.appearance.show_trail else None
             meter.set_reading(reading, drag if reading.value is not None else None,
                               animate=smooth, now=clock,
-                              return_seconds=duration if dropping and i < 5 else 0)
+                              return_seconds=duration if dropping and i < len(readings)-1 else 0)
         if not any(meter.motion for meter in self.meters):
             if self.animation is not None:
                 self.panel.after_cancel(self.animation)
@@ -897,7 +943,7 @@ class Monitor:
         self.refresh_controls()
         self.model = data[0] if data else ""
         self.refresh_meters()
-        for i, label in enumerate(self.values):
+        for i, label in self.values.items():
             val = data[i] if data else EMPTY
             if i == 5 and data and data[0] == "2K-FA":
                 val = {"H": "MAX", "M": "MID", "L": "LOW"}.get(val, val)
@@ -922,9 +968,11 @@ class Monitor:
                     self.samples.add(result[1],meter_readings(result[1],self.temp_scale.get()),result[0])
                 result = feed["events"].get()
                 if result[3] and key == "amp":
-                    self.pending = False
+                    action, self.pending = self.pending, None
                     self.control_note.configure(text=result[2])
-                    if self.menu is not None and result[1] is not None:
+                    if action in BACKLIGHT_KEYS:
+                        self.backlight_result = result[2]
+                    elif self.menu is not None and result[1] is not None:
                         self.menu.completed(result[2])
             if key == "amp":
                 while not feed["lights"].empty():

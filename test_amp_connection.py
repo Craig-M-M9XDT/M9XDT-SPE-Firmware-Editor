@@ -82,6 +82,35 @@ class ConnectionTests(unittest.TestCase):
         for action in ("power_on", "aux1", "aux2"):
             self.assertNotIn(action, COMMANDS)
 
+    def test_lcd_ack_is_distinct_from_status_and_wrong_reply_cannot_confirm(self):
+        before = frame(EXAMPLE)
+        after = frame(EXAMPLE.replace(b"S,R", b"O,T"))
+        for action, packet, reply, label in (
+                ("light_on", "555555018282", "aaaaaa018383", "ON unconfirmed"),
+                ("light_off", "555555018383", "aaaaaa018300", "OFF unconfirmed")):
+            port = fake_port(before, bytes.fromhex(reply), after)
+            status, note = perform_control(port, action, threading.Event(), time.monotonic()+2)
+            self.assertIn(label, note)
+            self.assertEqual(status[2], "TX")
+            self.assertEqual([c.args[0] for c in port.write.call_args_list],
+                             [REQUEST, bytes.fromhex(packet), REQUEST])
+            port = fake_port(after)
+            perform_control(port, action, threading.Event(), time.monotonic()+2)
+            port.write.assert_called_once_with(REQUEST)
+
+    def test_lcd_no_recovery_on_bad_status_or_incomplete_write(self):
+        before = frame(EXAMPLE)
+        damaged = before[:15] + bytes([before[15] ^ 1]) + before[16:]
+        port = fake_port(before, bytes.fromhex("aaaaaa018383"), damaged)
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            perform_control(port, "light_on", threading.Event(), time.monotonic()+2)
+        self.assertEqual(port.write.call_count, 3)
+        port = fake_port(before)
+        port.write.side_effect = [len(REQUEST), 3]
+        with self.assertRaisesRegex(OSError, "Incomplete write"):
+            perform_control(port, "light_on", threading.Event(), time.monotonic()+2)
+        self.assertEqual(port.write.call_count, 2)
+
     def test_tune_single_key_on_valid_2k_legacy_reply(self):
         pkt = frame(EXAMPLE)[:-2] + b",\r\n"
         port = fake_port(pkt, bytes.fromhex("AAAAAA010909"), pkt)

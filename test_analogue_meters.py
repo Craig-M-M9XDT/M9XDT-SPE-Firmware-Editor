@@ -13,14 +13,22 @@ def status(**values):
 class MeterTests(unittest.TestCase):
     def test_disconnected(self):
         gauges = meter_readings(None)
-        self.assertEqual(len(gauges), 6)
+        self.assertEqual(len(gauges), 5)
         self.assertTrue(all(g.value is None and g.readout == "—" and g.note == "Offline" for g in gauges))
 
     def test_correct_field_mapping(self):
         gauges = meter_readings(DEMO_STATUS)
-        self.assertEqual([g.value for g in gauges], [.845, 1.55, 1.28, 48.1, 27.6, 42])
+        self.assertEqual([g.value for g in gauges], [.845, 1.28, 48.1, 27.6, 42])
         self.assertEqual(gauges[0].readout, "0.845 kW")
         self.assertEqual(gauges[0].ticks[-1], 1.5)
+
+    def test_only_atu_supplies_the_swr_meter(self):
+        for antenna in ("0.00", "1.00", "3.92", "inf", ""):
+            readings = meter_readings(status(f0="2K-FA", f10="1.12", f11=antenna))
+            self.assertEqual([g.title for g in readings],
+                             ["RF OUTPUT", "ATU SWR", "PA VOLTAGE", "PA CURRENT", "TEMPERATURE"])
+            self.assertEqual(readings[1].readout, "1.12")
+        self.assertIsNone(meter_readings(status(f10="0.00", f11="1.01"))[1].value)
 
     def test_power_range_is_model_specific_and_overflow_is_labelled(self):
         gauge = meter_readings(status(f0="1.5K-FA", f4="1800"))[0]
@@ -33,7 +41,7 @@ class MeterTests(unittest.TestCase):
         for value in ("NaN", "inf", "bad", "", None):
             self.assertIsNone(number(value))
         gauges = meter_readings(status(f4="invalid", f10="0.00", f11="nan", f12="-1", f13="x"))
-        self.assertTrue(all(g.value is None for g in gauges[:5]))
+        self.assertTrue(all(g.value is None for g in gauges[:-1]))
 
     def test_2k_real_watt_scales(self):
         for level, ticks in (("L", (0, 150, 300, 450, 600)), ("M", (0, 300, 600, 900, 1200)),
@@ -52,7 +60,7 @@ class MeterTests(unittest.TestCase):
     def test_rx_without_rf(self):
         gauges = meter_readings(status(f2="RX", f4="0000", f10="0.00", f11="0.00", f12="0.0", f13="0.0"))
         self.assertEqual(gauges[0].value, 0)
-        self.assertTrue(all(g.value is None for g in gauges[1:5]))
+        self.assertTrue(all(g.value is None for g in gauges[1:-1]))
         self.assertEqual(gauges[-1].value, 42)
 
     def test_temperature_scale_does_not_convert_raw_reading(self):

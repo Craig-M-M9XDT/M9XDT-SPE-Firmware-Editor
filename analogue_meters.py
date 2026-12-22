@@ -7,8 +7,8 @@ from dataclasses import dataclass
 import math
 import tkinter as tk
 from platform_ui import ui_font
-from meter_appearance import mix, high_contrast
-from meter_surface import render_surface, draw_scale, BACKGROUND
+from meter_appearance import COLOUR_SLOTS, mix, high_contrast
+from meter_surface import render_surface, draw_scale, dial_point, BACKGROUND
 
 
 PANEL = "#142131"
@@ -91,8 +91,6 @@ def meter_readings(status, temperature_scale="As reported"):
         current = current if current else None
     return (
         rf_reading(status, status[4] if status else None, missing=unavailable),
-        make_reading("ANTENNA SWR", (1, 2, 3, 4, 5), status[11] if tx else None,
-                     "", 2, missing=no_rf, minimum=1),
         make_reading("ATU SWR", (1, 2, 3, 4, 5), status[10] if tx else None,
                      "", 2, missing=no_rf, minimum=1),
         make_reading("PA VOLTAGE", (0, 15, 30, 45, 60), voltage,
@@ -179,8 +177,9 @@ class AnalogueMeter(tk.Canvas):
         return self.motion is not None
 
     def set_appearance(self, settings, wallpaper):
-        self.accent = settings.accents[self.index]
-        self.drag_color = settings.trails[self.index]
+        slot = COLOUR_SLOTS[self.index]
+        self.accent = settings.accents[slot]
+        self.drag_color = settings.trails[slot]
         self.face = settings.face
         self.layout = settings.layout
         self.wallpaper = wallpaper
@@ -206,7 +205,9 @@ class AnalogueMeter(tk.Canvas):
             surface = render_surface(w, h, self.face, self.accent, artwork)
             if self.layout == "Analogue":
                 cy = h-40
-                self.dial = w/2, cy, max(12, min(w*.40, cy-34))
+                radius = max(12, min(w*.40, cy-34))
+                # The RF scale fills its wide face even when height is limited.
+                self.dial = w/2, cy, w*.45 if self.index == 0 else radius, radius
                 draw_scale(surface, self.dial, self.reading.ticks, self.face, self.accent, ink, muted)
             self.photo = ImageTk.PhotoImage(surface, master=self)
             self.photo_key = key
@@ -216,7 +217,7 @@ class AnalogueMeter(tk.Canvas):
     def _bars(self, w, h, ink, muted):
         low, high = self.reading.ticks[0], self.reading.ticks[-1]
         left, width = 24, max(1, w-48)
-        n = 30 if self.index == 0 else 20
+        n = 60 if self.index == 0 else 20
         step = width/n
         y0, y1 = max(32, h*.34), max(44, h*.56)
         self.bar_geometry = (left, width, y0, y1)
@@ -234,12 +235,10 @@ class AnalogueMeter(tk.Canvas):
             self.peak_line = self.create_line(0,0,0,0,fill=self.drag_color,width=2,tags="trail")
 
     def _point(self, fraction, scale=1):
-        cx, cy, radius = self.dial
-        theta = math.radians(156 - 132*fraction)
-        return cx + math.cos(theta)*radius*scale, cy - math.sin(theta)*radius*scale
+        return dial_point(self.dial, fraction, scale)
 
     def _analogue(self, w, h, ink, muted):
-        cx, cy, _ = self.dial
+        cx, cy = self.dial[:2]
         if self.position is None:
             self.create_oval(cx-4,cy-4,cx+4,cy+4,fill=mix(self.face,ink,.2),outline=muted)
             return
@@ -278,7 +277,7 @@ class AnalogueMeter(tk.Canvas):
                 x = left+width*peak
                 self.coords(self.peak_line, x, y0-3, x, y1+3)
         else:
-            cx, cy, _ = self.dial
+            cx, cy = self.dial[:2]
             x, y = self._point(f, .96)
             self.coords(self.shadow, cx, cy, x, y)
             self.coords(self.marker, cx, cy, x, y)

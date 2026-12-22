@@ -135,7 +135,7 @@ class GuiTests(unittest.TestCase):
 
     def test_meter_preview_never_arms_controls(self):
         m = self.monitor
-        self.assertEqual(len(m.meters), 6)
+        self.assertEqual(len(m.meters), 5)
         self.assertTrue(all(g.reading.value is None for g in m.meters))
         m.meter_demo.set(True)
         m.refresh_meters()
@@ -182,6 +182,28 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(m.meters[0].find_withtag("needle"))
         self.assertEqual(m.meters[0].reading.readout, "—")
 
+    def test_saved_colours_follow_their_original_instruments(self):
+        m = self.monitor
+        m.appearance.accents = [f"#{i:06X}" for i in range(1, 7)]
+        m.appearance.trails = [f"#{i:06X}" for i in range(11, 17)]
+        with patch("live_amp.save_appearance"):
+            m.apply_appearance()
+        order = (0, 2, 3, 4, 5)
+        self.assertEqual([g.accent for g in m.meters], [m.appearance.accents[i] for i in order])
+        self.assertEqual([g.drag_color for g in m.meters], [m.appearance.trails[i] for i in order])
+        with patch("live_amp.save_appearance"), patch("meter_appearance.colorchooser.askcolor",
+                                                      return_value=(None, "#123456")):
+            m.open_appearance()
+            chooser = m.appearance_dialog
+            self.assertEqual(tuple(chooser.selection.cget("values")), ("All meters", "RF output",
+                             "ATU SWR", "PA voltage", "PA current", "Temperature"))
+            chooser.selection.set("ATU SWR")
+            chooser.choose_color("accents")
+            self.assertEqual(m.meters[1].accent, "#123456")
+            self.assertEqual(m.appearance.accents[1], "#000002")
+            self.assertEqual(m.appearance.accents[2], "#123456")
+            chooser.destroy()
+
     def test_custom_bars_artwork_and_drag(self):
         from PIL import Image
         m = self.monitor
@@ -198,7 +220,7 @@ class GuiTests(unittest.TestCase):
                 m.apply_appearance()
             self.assertEqual(m.meters[0].reading.readout,"0.675 kW")
             self.assertTrue(m.meters[0].find_withtag("artwork"))
-            self.assertEqual(len(m.meters[0].find_withtag("segment")),30)
+            self.assertEqual(len(m.meters[0].find_withtag("segment")),60)
             self.assertTrue(m.meters[0].find_withtag("trail"))
             self.assertTrue(m.meters[0].find_withtag("needle"))
             self.assertIsNone(m.latest)

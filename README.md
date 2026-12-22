@@ -1,8 +1,12 @@
-# M9XDT AmpSuite 4.8.2
+# M9XDT AmpSuite 4.8.3
 
 Windows x64 · 22 December 2026 · Craig Magee, M9XDT
 
-[Download AmpSuite v4.8.2 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8.2/M9XDT-AmpSuite-v4.8.2-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.2)
+[Download AmpSuite v4.8.3 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8.3/M9XDT-AmpSuite-v4.8.3-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.3)
+
+RF Output spans two columns in both the analogue and segmented layouts. ATU SWR sits at the top right. PA voltage, PA current and temperature share the lower row. The dashboard shows only the SWR reported at the tuner input. It makes no estimate of antenna or feedline SWR.
+
+To see the layout without a connection, open **App settings → Front panel**, turn on **Preview meters** and press **Done**.
 
 Use the dashboard to send the front-panel TUNE key, open the amplifier’s CAT and antenna menus, and watch the power meter change scale with the 2K-FA. Both meter layouts have adjustable motion and return speed after TX.
 
@@ -10,7 +14,7 @@ The portable executable is unsigned and includes Python, Tk, Pillow and pySerial
 
 ## Set up CAT or antenna assignments on a 2K-FA
 
-1. Close SPE Term and older AmpSuite windows. Extract the ZIP to a new folder and run **M9XDT-AmpSuite-v4.8.2.exe**. Click the intro to skip it.
+1. Close SPE Term and older AmpSuite windows. Extract the ZIP to a new folder and run **M9XDT-AmpSuite-v4.8.3.exe**. Click the intro to skip it.
 2. Leave the radio in receive and the amp in standby. Choose **App settings → Connection → USB / serial**, select the amp’s COM port, press **Done** and **Connect**. F10 also opens the app navigation.
 3. Check that **2K-FA**, **Standby**, **RX** and the intended **INPUT** agree with the amplifier. Check the warning and alarm fields. The setup keys require both fields to show N.
 4. Open **Amp menu**. This reads the display without sending a setup key. Compare the screen with your amplifier before making a change. If it is missing or differs, watch the physical display and tick **I’m watching the amp’s own LCD**. If you cannot see either display reliably, stop.
@@ -28,6 +32,14 @@ The amplifier controls its own menu order. A key acknowledgement only confirms r
 5. If the light is unavailable or not seen, check the physical indicator and the amp’s warning display before taking further action. Check **SET → TUN ANT** for any unintended motorised antenna assignment. If the mirror cannot read the home page, use **Amp menu → I’m watching the amp’s own LCD** only while watching the physical main display.
 
 **Bypass** is a separate action inside SET → ANTENNA. It toggles the b marker for the highlighted entry. Leave the internal ATU bypassed when using an external tuner. Follow the amplifier’s prompts to save and exit. Never press the front-panel TUNE command on a setup page.
+
+## Amplifier LCD backlight
+
+With the amplifier connected and the radio in receive, open **App settings → Front panel**. Select **Light on** or **Light off**. These buttons work independently of the Amp menu window. Each press sends a single backlight command.
+
+**Acknowledged** means the amplifier received the request. Its status report does not include brightness, so check the physical screen. If the reply is missing or mismatched, **unconfirmed** appears. AmpSuite keeps monitoring only if it can read valid status again.
+
+If the 2K-FA screen is still dark, select **Amp menu…** beside the buttons. In Standby and RX, use **SET**, then **Prev** or **Next** to select **DISPLAY** and press **SET**. Check the backlight and contrast as described in [SPE’s 2K-FA manual, page 28](https://www.spetlc.com/images/download/2K-FA/EXPERT2K-FA-EN-rev.3.0.pdf#page=28). The shortcut opens the viewer and leaves the settings unchanged.
 
 ## 2K-FA power meter
 
