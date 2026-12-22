@@ -60,9 +60,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
-            python -m PyInstaller --noconfirm --clean --onefile --name "$APP" --hidden-import PIL.WebPImagePlugin --add-data 'assets:assets' --add-data 'firmware_index.json:.' spe_firmware_editor.py
+            python -m PyInstaller --noconfirm --clean --onefile --name "$APP" --hidden-import PIL.WebPImagePlugin --hidden-import PIL._tkinter_finder --hidden-import PIL._imagingtk --add-data 'assets:assets' --add-data 'firmware_index.json:.' spe_firmware_editor.py
           else
-            python -m PyInstaller --noconfirm --clean --onedir --windowed --name "$APP" --osx-bundle-identifier uk.m9xdt.ampsuite --hidden-import PIL.WebPImagePlugin --add-data 'assets:assets' --add-data 'firmware_index.json:.' spe_firmware_editor.py
+            python -m PyInstaller --noconfirm --clean --onedir --windowed --name "$APP" --osx-bundle-identifier uk.m9xdt.ampsuite --hidden-import PIL.WebPImagePlugin --hidden-import PIL._tkinter_finder --hidden-import PIL._imagingtk --add-data 'assets:assets' --add-data 'firmware_index.json:.' spe_firmware_editor.py
           fi
       - name: Smoke-test the packaged GUI
         shell: bash
