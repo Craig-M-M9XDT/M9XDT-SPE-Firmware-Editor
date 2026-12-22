@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 from amp_connection import (REQUEST, Endpoint, LanPort, lan_address, open_endpoint,
-                            perform_control, control_allowed, parse_status)
+                            perform_control, control_allowed, parse_status, tune_context)
 from test_live_amp import EXAMPLE, frame
 from band_order import DISPLAY_BAND_IDS
 from live_amp import segment_rows, matches
@@ -79,8 +79,30 @@ class ConnectionTests(unittest.TestCase):
                 self.assertFalse(control_allowed(action, status))
         for action in manual:
             self.assertFalse(control_allowed(action, bypass))
-        for action in ("power_on", "tune", "aux1", "aux2"):
+        for action in ("power_on", "aux1", "aux2"):
             self.assertNotIn(action, COMMANDS)
+
+    def test_tune_single_key_on_valid_2k_legacy_reply(self):
+        pkt = frame(EXAMPLE)[:-2] + b",\r\n"
+        port = fake_port(pkt, bytes.fromhex("AAAAAA010909"), pkt)
+        result, note = perform_control(port, "tune", threading.Event(), time.monotonic()+1)
+        self.assertEqual([c.args[0] for c in port.write.call_args_list],
+                         [REQUEST, bytes.fromhex("555555010909"), REQUEST])
+        self.assertIn("TUNE acknowledged", note)
+        self.assertEqual(result[1:3], ("Standby", "RX"))
+
+    def test_tune_interlocks_and_no_retransmission(self):
+        for before, after in ((b"S,R", b"O,R"), (b"S,R", b"S,T"), (b"1a", b"1b"),
+                              (b"1a", b"0a"), (b"1a", b"7a"), (b"1a", b"1t"),
+                              (b"1a", b"1x"), (b"N,N", b"N,A"), (b"N,N", b"W,N")):
+            with self.subTest(after=after):
+                port = fake_port(frame(EXAMPLE.replace(before, after)))
+                perform_control(port, "tune", threading.Event(), time.monotonic()+1)
+                port.write.assert_called_once_with(REQUEST)
+        port = fake_port(frame(EXAMPLE), bytes.fromhex("AAAAAA010808"))
+        with self.assertRaises(ValueError):
+            perform_control(port, "tune", threading.Event(), time.monotonic()+1)
+        self.assertEqual(port.write.call_count, 2)
 
     def test_power_off_ack_does_not_retry_or_poll_shutdown(self):
         before = frame(EXAMPLE)
@@ -90,6 +112,58 @@ class ConnectionTests(unittest.TestCase):
         self.assertIsNone(status)
         self.assertIn("Power-off acknowledged", note)
         self.assertEqual(port.write.call_count, 2)
+
+    def test_auto_tune_rechecks_path_and_interlocks_after_standby(self):
+        first = frame(EXAMPLE.replace(b"S,R", b"O,R"))
+        ack = bytes.fromhex("AA AA AA 01 0D 0D")
+        for before, after in ((b"1a", b"2a"), (b"1a", b"1b"), (b"S,R", b"S,T"),
+                              (b"N,N", b"N,S"), (b"N,N", b"S,N"), (b"1,00", b"2,05")):
+            with self.subTest(change=after):
+                port = fake_port(first, ack, frame(EXAMPLE.replace(before, after)))
+                _, note = perform_control(port, "tune", threading.Event(), time.monotonic()+2,
+                                          expected_tune=tune_context(parse_status(first)), standby_first=True)
+                self.assertIn("TUNE not sent", note)
+                self.assertEqual([c.args[0] for c in port.write.call_args_list],
+                                 [REQUEST, bytes.fromhex("555555010D0D"), REQUEST])
+
+    def test_2k_1t_front_key_only_with_confirmation_and_safe_state(self):
+        start = EXAMPLE.replace(b"1a", b"1t")
+        for payload in (start.replace(b"20K", b"13K"), start.replace(b"20K", b"15K"),
+                        start.replace(b"1t", b"1b"), start.replace(b"1t", b"0t"),
+                        start.replace(b"N,N", b"K,N"), start.replace(b"N,N", b"N,S"),
+                        start.replace(b"S,R", b"S,T"), start.replace(b"S,R", b"O,R")):
+            pkt = frame(payload)
+            port = fake_port(pkt)
+            perform_control(port, "tune", threading.Event(), time.monotonic()+2, panel_key=True,
+                            expected_tune=tune_context(parse_status(pkt)))
+            port.write.assert_called_once_with(REQUEST)
+        for expected, confirmed in ((None, True), (tune_context(parse_status(frame(start))), False)):
+            port = fake_port(frame(start))
+            perform_control(port, "tune", threading.Event(), time.monotonic()+2, panel_key=confirmed,
+                            expected_tune=expected)
+            port.write.assert_called_once_with(REQUEST)
+
+    def test_2k_operate_t_to_standby_a_same_antenna_only(self):
+        first = frame(EXAMPLE.replace(b"S,R", b"O,R").replace(b"1a", b"1t"))
+        for slot in (b"1a", b"1b", b"2a", b"2t"):
+            after = frame(EXAMPLE.replace(b"1a", slot))
+            port = fake_port(first, bytes.fromhex("AAAAAA010D0D"), after,
+                             bytes.fromhex("AAAAAA010909"), after)
+            perform_control(port, "tune", threading.Event(), time.monotonic()+2, panel_key=True,
+                            expected_tune=tune_context(parse_status(first)), standby_first=True)
+            self.assertEqual([c.args[0][4] for c in port.write.call_args_list if c.args[0] != REQUEST],
+                             [13, 9] if slot == b"1a" else [13])
+
+    def test_delayed_standby_reads_status_without_repeating_mode_key(self):
+        first = frame(EXAMPLE.replace(b"S,R", b"O,R"))
+        standby = frame(EXAMPLE)
+        port = fake_port(first, bytes.fromhex("AAAAAA010D0D"), first, standby,
+                         bytes.fromhex("AAAAAA010909"), standby)
+        _, note = perform_control(port, "tune", threading.Event(), time.monotonic()+2,
+                                  expected_tune=tune_context(parse_status(first)), standby_first=True)
+        self.assertIn("TUNE acknowledged", note)
+        self.assertEqual([c.args[0][4] for c in port.write.call_args_list if c.args[0] != REQUEST],
+                         [13, 9])
 
     def test_standby_ack_and_state_verification(self):
         before = frame(EXAMPLE.replace(b"S,R", b"O,R"))

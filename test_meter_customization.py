@@ -16,11 +16,18 @@ class AppearanceTests(unittest.TestCase):
             settings=Appearance()
             settings.accents[2]="#12AB34"
             settings.layout="Segmented bars"
+            settings.motion="Balanced (30 FPS)"
+            settings.return_time="Slow (2 s)"
             settings.show_trail=False
             save_appearance(settings,target)
             actual=load_appearance(target)
             self.assertEqual(actual.accents[2],"#12AB34")
             self.assertEqual(actual.layout,"Segmented bars")
+            self.assertEqual(actual.motion,"Balanced (30 FPS)")
+            self.assertEqual(actual.return_time, "Slow (2 s)")
+            self.assertEqual(Appearance.from_dict({}).return_time, "Gentle (1.2 s)")
+            self.assertEqual(Appearance.from_dict({"return_time": -4}).return_time, "Gentle (1.2 s)")
+            self.assertEqual(Appearance.from_dict({"motion": ["invalid"]}).motion, "Smooth (60 FPS)")
             self.assertFalse(actual.show_trail)
             invalid=Appearance.from_dict({"face":"oops","accents":[1,"#112233"],"image_strength":99})
             self.assertEqual(invalid.face,"#142131")

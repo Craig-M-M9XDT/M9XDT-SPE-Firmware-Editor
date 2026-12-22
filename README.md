@@ -1,16 +1,53 @@
-# M9XDT AmpSuite 4.8.1
+# M9XDT AmpSuite 4.8.2
 
 Windows x64 · 22 December 2026 · Craig Magee, M9XDT
 
-[Download AmpSuite v4.8.1 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8.1/M9XDT-AmpSuite-v4.8.1-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.1)
+[Download AmpSuite v4.8.2 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8.2/M9XDT-AmpSuite-v4.8.2-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.2)
 
-AmpSuite brings live SPE Expert monitoring and control together with an offline editor for compatible PK1–PK5 firmware.
+Use the dashboard to send the front-panel TUNE key, open the amplifier’s CAT and antenna menus, and watch the power meter change scale with the 2K-FA. Both meter layouts have adjustable motion and return speed after TX.
 
-Extract the Windows ZIP and run **M9XDT-AmpSuite-v4.8.1.exe**. This portable build includes Python, Tk, Pillow, pySerial and the animation. The Windows executable is unsigned. The source includes a separate Windows build script. No manufacturer firmware or installer is bundled.
+The portable executable is unsigned and includes Python, Tk, Pillow and pySerial. No amplifier firmware update is needed.
 
-The 15-second M9XDT intro plays once on startup. Click or press Esc, Enter or Space to skip it. Use **About → Replay M9XDT intro** to watch it again. The command-line option `--no-intro` opens the dashboard directly.
+## Set up CAT or antenna assignments on a 2K-FA
 
-**Upgrading from 4.8 for a 2K-FA?** Close SPE Term and any older AmpSuite window. Start the new executable with the amplifier in standby. Press **F10 → Settings → Connection**, select **USB / serial**, and choose or type the amplifier's COM port. Close Settings and press **Connect**. Check the model, band and temperature against the front panel. This fix requires no amplifier firmware update.
+1. Close SPE Term and older AmpSuite windows. Extract the ZIP to a new folder and run **M9XDT-AmpSuite-v4.8.2.exe**. Click the intro to skip it.
+2. Leave the radio in receive and the amp in standby. Choose **App settings → Connection → USB / serial**, select the amp’s COM port, press **Done** and **Connect**. F10 also opens the app navigation.
+3. Check that **2K-FA**, **Standby**, **RX** and the intended **INPUT** agree with the amplifier. Check the warning and alarm fields. The setup keys require both fields to show N.
+4. Open **Amp menu**. This reads the display without sending a setup key. Compare the screen with your amplifier before making a change. If it is missing or differs, watch the physical display and tick **I’m watching the amp’s own LCD**. If you cannot see either display reliably, stop.
+5. Press **SET** once to enter setup. Use **Prev** and **Next** to highlight **CAT** or **ANTENNA**, then press **SET** to open the selected item. The separate **CAT info** key shows the current CAT information. The main dashboard’s **Antenna** key cycles the assigned antennas.
+6. Follow the amplifier’s prompts for that input. Use **SET** to confirm and choose **SAVE** or **EXIT** as shown. Verify the result on the front panel. Some settings change immediately. Closing the window sends no key and does not save, exit or undo amplifier changes.
+
+The amplifier controls its own menu order. A key acknowledgement only confirms receipt. If the connection drops during a change, check the physical display before pressing another key. **Read LCD** requests a fresh screen. The experimental LCD mirror shows text and selection highlights. Custom artwork and some symbols may be missing.
+
+## Front-panel TUNE on the 2K-FA
+
+1. Keep the radio in receive. Check the input, band and TX antenna. Exit SET or Manual Tune **on the amplifier** so its main screen is visible. The LCD viewer can stay open.
+2. Select **TUNE** on the dashboard or in the viewer. In Operate, the prompt includes a switch to Standby. The app checks Standby before sending one SPE TUNE key. It leaves the amp in Standby and never operates PTT.
+3. If the TX antenna reads **1t** or another number followed by **t**, the amp is reporting a tunable antenna. SPE normally excludes its internal ATU in this configuration. On a 2K-FA with a normal antenna where the physical TUNE button works on this same input and band, confirm the front-panel key. Cancel for a motorised antenna or if you are unsure. Never use the internal tuner with another tuner. The key does not change SET → TUN ANT.
+4. Check the actual TUNE light. AmpSuite checks the lamp on checksum-valid display replies after the command. **TUNE acknowledged** confirms only receipt. **TUNE light ON** means the app saw the indicator. When it goes out, verify the result at the amplifier. Follow [SPE’s procedure in section 11.1(d)](https://www.spetlc.com/images/download/2K-FA/EXPERT2K-FA-EN-rev.3.0.pdf#page=30).
+5. If the light is unavailable or not seen, check the physical indicator and the amp’s warning display before taking further action. Check **SET → TUN ANT** for any unintended motorised antenna assignment. If the mirror cannot read the home page, use **Amp menu → I’m watching the amp’s own LCD** only while watching the physical main display.
+
+**Bypass** is a separate action inside SET → ANTENNA. It toggles the b marker for the highlighted entry. Leave the internal ATU bypassed when using an external tuner. Follow the amplifier’s prompts to save and exit. Never press the front-panel TUNE command on a setup page.
+
+## 2K-FA power meter
+
+| Level | Scale marks in watts |
+| --- | --- |
+| LOW | 0 · 150 · 300 · 450 · 600 |
+| MID | 0 · 300 · 600 · 900 · 1,200 |
+| MAX | 0 · 600 · 1,200 · 1,800 · 2,400 |
+
+The amplifier’s status selects the scale in both layouts and in Instant, AVG and sample peak modes. A level change clears the previous RF average and peak. These display ranges do not change the amplifier output. Other amplifier models keep their existing scales.
+
+## Smoother meters
+
+Select **App settings → Front panel → Meter motion**. The default targets 60 FPS. Choose 30 FPS for lighter rendering or Instant to remove interpolation. **Preview meters** animates simulated readings while disconnected. No controls are enabled by the preview.
+
+**App settings → Front panel → Return after TX** defaults to Gentle (1.2 s). Choose Quick (0.6 s), Slow (2 s) or Instant. Instant meter motion disables this effect. On return to RX the needles and bars settle while the numbers and mode update immediately. Missing SWR and PA readings show a dash. Temperature stays live. A new transmission, an alarm or a lost connection cancels the return.
+
+Only the visual meter positions are smoothed. The numbers and operating state update with the latest received sample or the selected RF statistic. The amplifier is polled at about five status requests per second when the link is responsive. Actual timing depends on the PC, the link and the amplifier. The LCD is requested separately while the menu is open. The display scale for temperature should match the amplifier’s setting.
+
+The 15-second M9XDT intro plays once on startup. Esc, Enter or Space skips it. **About → Replay M9XDT intro** plays it again. The command-line option `--no-intro` opens the dashboard directly.
 
 ## Check a package
 
@@ -42,7 +79,7 @@ AmpSuite supports live monitoring and controls separately from offline package e
 
 Press F10 or move the pointer to the top edge for the menu. Use F11 for full screen. Under **Settings → Connection**, explicitly select the USB COM port or enter a compatible SPE LAN-UNIT address. Close Settings and press **Connect**. Use one control client at a time. The connection is optional for file editing.
 
-**Settings → Front panel** includes the offline meter preview, analogue and segmented views, meter colours and background. Preview readings do not enable controls. **Settings → ATU / filter segments** can track a local rigctld source. Slot and filter IDs belong to the user-selected file. They do not confirm that the connected amp is running it. The 1.3K-FA V1 USB connection fix was confirmed working by a user on 21 December 2026. Version 4.8.1 also accepts the 76-byte reply seen on the 2K-FA. Captured 2K-FA replies passed offline replay. Live operation of that build on the amplifier still needs confirmation. Both the standard 75-byte format and the 76-byte variants for the 1.3K-FA and 2K-FA retain checksum validation.
+**Settings → Front panel** includes the offline meter preview, analogue and segmented views, meter colours and background. Preview readings do not enable controls. **Settings → ATU / filter segments** can track a local rigctld source. Slot and filter IDs belong to the user-selected file. They do not confirm that the connected amp is running it. The 1.3K-FA V1 USB connection fix was confirmed working by a user on 21 December 2026. A 2K-FA operator confirmed live display in v4.8.1 and the front-panel TUNE fix during v4.8.2 testing. Verify menu selections and saved settings on the physical display. Both the standard 75-byte format and the 76-byte variants for the 1.3K-FA and 2K-FA retain checksum validation.
 
 [Predistortion notes](docs/PREDISTORTION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
 

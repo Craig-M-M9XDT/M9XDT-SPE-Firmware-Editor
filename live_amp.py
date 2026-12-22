@@ -1,5 +1,6 @@
 """SPE monitor, documented front-panel controls and local segment lookup."""
 import queue
+import math
 import socket
 import threading
 import time
@@ -10,13 +11,16 @@ import webbrowser
 
 from firmware_core import BANDS
 from band_order import DISPLAY_BAND_IDS, segment_key
-from analogue_meters import AnalogueMeter, meter_readings, DEMO_STATUS, make_reading
+from analogue_meters import AnalogueMeter, meter_readings, DEMO_STATUS, rf_reading
 from platform_ui import serial_field
 from meter_samples import MeterSamples
-from meter_appearance import (AppearanceDialog, Wallpaper, load_appearance,
+from amp_menu import AmpMenu
+from meter_appearance import (AppearanceDialog, Wallpaper, load_appearance, FRAME_RATES, RETURN_TIMES, RF_MODES, TEMP_SCALES,
                               save_appearance)
-from amp_connection import (EMPTY, Endpoint, lan_address,
+from amp_connection import (EMPTY, Endpoint, lan_address, normal_display, panel_tune_case, read_lcd, tune_context, tune_block_reason,
                             open_endpoint, read_status, perform_control, control_allowed)
+
+POLL_INTERVAL = .2
 
 def rig_frequency():
     with socket.create_connection(("127.0.0.1", 4532), timeout=.4) as conn:
@@ -28,22 +32,83 @@ def rig_frequency():
         return int(line) // 1000
 
 
-def poll(stop, events, endpoint, controls):
+class TuneLight:
+    """Watch the 2K-FA's TUNE lamp briefly after an acknowledged key."""
+    def __init__(self, updates):
+        self.updates = updates
+        self.until = 0
+        self.lit = False
+
+    def start(self):
+        self.until = time.monotonic() + 2
+        self.lit = False
+
+    def observe(self, port, status):
+        if not self.until:
+            return
+        now = time.monotonic()
+        if status[0] != "2K-FA" or status[-1] != "N / N":
+            note = f"Check amp • warning / alarm {status[-1]}"
+        elif now >= self.until:
+            note = ("Check the amp • LED monitoring ended" if self.lit
+                    else "TUNE light not seen • check the amp and SET → TUN ANT")
+        else:
+            try:
+                lit = read_lcd(port).tune_lit
+            except ValueError:
+                note = "TUNE light unavailable • check the physical panel"
+            else:
+                if lit:
+                    if not self.lit:
+                        self.until = now + 30
+                        self.lit = True
+                        self.updates.put((True, "TUNE light ON"))
+                    return
+                if not self.lit:
+                    return
+                note = "TUNE light went out • check the result on the amp"
+        self.until = 0
+        self.lit = False
+        self.updates.put((False, note))
+
+
+def poll(stop, events, endpoint, controls, lights):
     port = None
     try:
         if endpoint:
             port = open_endpoint(endpoint)
+        due = time.monotonic()
+        lcd_seen = False
+        lamp = TuneLight(lights)
         while not stop.is_set():
             if endpoint:
-                command = None
+                # Keep one serial owner. A click wakes the worker between polls.
                 try:
-                    command = controls.get_nowait()
+                    command = controls.get(timeout=max(0, due-time.monotonic()))
                 except queue.Empty:
-                    pass
+                    command = None
+                if stop.is_set():
+                    return
                 if command:
-                    action, expires = command
+                    action, argument, cancelled, expected, physical = command
+                    if action == "lcd":
+                        if not cancelled.is_set():
+                            try:
+                                screen = read_lcd(port)
+                                lcd_seen = True
+                            except ValueError:
+                                screen = None  # Status-only devices still work.
+                            argument.put((time.monotonic(), screen))
+                        continue
                     try:
-                        value, note = perform_control(port, action, stop, expires)
+                        value, note = perform_control(port, action, stop, argument,
+                                                      cancelled=cancelled, model=expected[0],
+                                                      expected_tune=tune_context(expected),
+                                                      standby_first=action == "tune" and expected[1] == "Operate",
+                                                      check_home=action == "tune" and not physical and
+                                                                 (lcd_seen or panel_tune_case(expected)),
+                                                      panel_key=action == "tune" and panel_tune_case(expected),
+                                                      on_tune_ack=lamp.start)
                     except (ValueError, OSError) as exc:
                         # The key may have reached the amplifier. Never resend.
                         events.put((time.monotonic(), None,
@@ -52,16 +117,21 @@ def poll(stop, events, endpoint, controls):
                     events.put((time.monotonic(), value, note, True))
                     if value is None:
                         return
+                    due = time.monotonic() + POLL_INTERVAL
                 else:
+                    started = time.monotonic()
                     value = read_status(port)
                     events.put((time.monotonic(), value, "", False))
+                    due = max(started + POLL_INTERVAL, time.monotonic() + .02)
+                if not stop.is_set():
+                    lamp.observe(port, value)
             else:
                 try:
                     value = rig_frequency()
                     events.put((time.monotonic(), value, "", False))
                 except (ValueError, OSError) as exc:
                     events.put((time.monotonic(), None, str(exc), False))
-            stop.wait(.4)
+                stop.wait(.4)
     except (ImportError, OSError, ValueError) as exc:
         events.put((time.monotonic(), None, str(exc), False))
     finally:
@@ -94,8 +164,13 @@ class Monitor:
         self.endpoint = None
         self.latest = None
         self.pending = False
+        self.tune_lit = False
+        self.menu = None
         self.controls = {}
         self.samples = MeterSamples()
+        self.animation = None
+        self.motion_context = None
+        self.demo_start = self.demo_due = None
         self.appearance = load_appearance()
         self.wallpaper = Wallpaper()
         self.appearance_dialog = None
@@ -113,6 +188,13 @@ class Monitor:
         self.connect = ttk.Button(bar, text="Connect", style="Chrome.TButton", width=0,
                                   command=self.toggle_port)
         self.connect.pack(side="right")
+        ttk.Button(bar, text="App settings", style="Chrome.TButton", width=0,
+                   command=self.open_settings).pack(side="right", padx=6)
+        self.menu_button = ttk.Button(bar, text="Amp menu", style="Accent.TButton", width=0,
+                                      command=self.open_menu, state="disabled")
+        self.menu_button.pack(side="right")
+        self.tune_hint = ttk.Label(bar, text="", style="Small.TLabel")
+        self.tune_hint.pack(side="right", padx=12)
         face = ttk.Frame(panel, style="Face.TFrame", padding=6)
         face.pack(fill="x")
         self.values = []
@@ -136,16 +218,17 @@ class Monitor:
             ("standby", "Standby", "TButton"), ("operate", "Operate", "Operate.TButton"),
             ("power", "Power level", "TButton"), ("display", "Display", "TButton"),
             ("power_off", "Power off", "Shutdown.TButton"),
+            ("tune", "TUNE", "Accent.TButton"),
         )
         for index, (action, label, style) in enumerate(keys):
             self.add_control(commands, action, label, style, index // 8, index % 8)
         self.vendor_buttons = []
-        for col, name in enumerate(("Tune (SPE)", "AUX 1 (SPE)", "AUX 2 (SPE)"), 5):
+        for col, name in enumerate(("AUX 1 (SPE)", "AUX 2 (SPE)"), 6):
             button = ttk.Button(commands, text=name, width=0, command=self.open_web)
             button.grid(row=1, column=col, sticky="ew", padx=2, pady=2)
             button.state(["disabled"])
             self.vendor_buttons.append(button)
-        self.control_note = ttk.Label(panel, text="Connect for controls • Tune and AUX open the SPE LAN web panel.",
+        self.control_note = ttk.Label(panel, text="Connect for controls • TUNE uses the amp connection. AUX opens the SPE LAN web panel.",
                                       style="Small.TLabel")
         self.control_note.pack(fill="x", pady=(0, 3))
 
@@ -154,7 +237,6 @@ class Monitor:
         self.settings = tk.Toplevel(panel)
         self.settings.withdraw()
         self.settings.title("Live amplifier settings")
-        self.settings.transient(panel.winfo_toplevel())
         self.settings.protocol("WM_DELETE_WINDOW", self.close_settings)
         self.settings.bind("<Escape>", lambda _: self.close_settings())
         self.settings.geometry("860x540")
@@ -202,38 +284,47 @@ class Monitor:
         options.columnconfigure(1, weight=1)
         self.meter_demo = tk.BooleanVar(value=False)
         self.temp_scale = ttk.Combobox(options, state="readonly", width=15,
-                                      values=("As reported", "°C", "°F"))
-        self.temp_scale.set("As reported")
-        self.temp_scale.bind("<<ComboboxSelected>>", self.refresh_meters)
-        self.rf_mode = ttk.Combobox(options, values=("Instant", "AVG (samples)", "PEP proxy (sample peak)"),
+                                      values=TEMP_SCALES)
+        self.temp_scale.set(self.appearance.temp_scale)
+        self.temp_scale.bind("<<ComboboxSelected>>", self.change_display)
+        self.rf_mode = ttk.Combobox(options, values=RF_MODES,
                                     state="readonly", width=26)
-        self.rf_mode.set("Instant")
-        self.rf_mode.bind("<<ComboboxSelected>>", self.refresh_meters)
+        self.rf_mode.set(self.appearance.rf_mode)
+        self.rf_mode.bind("<<ComboboxSelected>>", self.change_display)
+        self.motion = ttk.Combobox(options, values=tuple(FRAME_RATES), state="readonly", width=26)
+        self.motion.set(self.appearance.motion)
+        self.motion.bind("<<ComboboxSelected>>", self.change_display)
+        self.return_time = ttk.Combobox(options, values=tuple(RETURN_TIMES), state="readonly", width=26)
+        self.return_time.set(self.appearance.return_time)
+        if not FRAME_RATES[self.appearance.motion]:
+            self.return_time.configure(state="disabled")
+        self.return_time.bind("<<ComboboxSelected>>", self.change_display)
         self.meter_layout = ttk.Combobox(options, values=("Analogue", "Segmented bars"),
                                          state="readonly", width=18)
         self.meter_layout.set(self.appearance.layout)
         self.meter_layout.bind("<<ComboboxSelected>>", self.change_meter_layout)
         for row, (label, widget) in enumerate((("Meter layout", self.meter_layout),
+                                             ("Meter motion", self.motion),
+                                             ("Return after TX", self.return_time),
                                              ("RF display mode", self.rf_mode),
                                              ("Temperature scale", self.temp_scale))):
-            ttk.Label(options, text=label).grid(row=row, column=0, sticky="w", padx=(0, 16), pady=6)
-            widget.grid(row=row, column=1, sticky="w", pady=6)
+            ttk.Label(options, text=label).grid(row=row, column=0, sticky="w", padx=(0, 16), pady=4)
+            widget.grid(row=row, column=1, sticky="w", pady=4)
         self.demo_button = ttk.Checkbutton(options, text="Preview meters (offline only)",
                                            variable=self.meter_demo, command=self.refresh_meters)
-        self.demo_button.grid(row=3, column=0, columnspan=2, sticky="w", pady=8)
+        self.demo_button.grid(row=5, column=0, columnspan=2, sticky="w", pady=5)
         ttk.Button(options, text="Colours, background and needle drag…",
-                   command=self.open_appearance).grid(row=4, column=0, columnspan=2, sticky="w", pady=6)
+                   command=self.open_appearance).grid(row=6, column=0, columnspan=2, sticky="w", pady=4)
         lights = ttk.Frame(options)
-        lights.grid(row=5, column=0, columnspan=2, sticky="w", pady=4)
+        lights.grid(row=7, column=0, columnspan=2, sticky="w", pady=4)
         ttk.Label(lights, text="Amplifier backlight").grid(row=0, column=0, sticky="w", padx=(0, 8))
         self.add_control(lights, "light_on", "Light on", "TButton", 0, 1)
         self.add_control(lights, "light_off", "Light off", "TButton", 0, 2)
         ttk.Label(options, text="AVG and sample peak use the last three seconds of TX telemetry. "
                   "PEP proxy is not measured RF PEP.", style="Small.TLabel",
-                  wraplength=560).grid(row=6, column=0, columnspan=2, sticky="w", pady=8)
-        ttk.Label(options, text="Tune and AUX controls open SPE's own LAN panel. "
-                  "Disconnect first; for USB use SPE's terminal utility.", style="Small.TLabel",
-                  wraplength=560).grid(row=7, column=0, columnspan=2, sticky="w", pady=4)
+                  wraplength=640).grid(row=8, column=0, columnspan=2, sticky="w", pady=4)
+        ttk.Label(options, text="Return after TX affects only the needles and bars. Instant motion disables the return effect.",
+                  style="Small.TLabel", wraplength=640).grid(row=9, column=0, columnspan=2, sticky="w", pady=4)
 
         # Live page: only measurements and operator controls.
         self.front_panel = ttk.Frame(panel)
@@ -257,6 +348,12 @@ class Monitor:
             self.meters.append(meter)
         # Resizing one card can change the shared wallpaper crop on other cards.
         self.meter_grid.bind("<Configure>", self.redraw_wallpaper)
+        # Tk 8.6 on Windows can retain pixels underneath the newly exposed
+        # gaps between controls after a resize. Repaint the frames once idle.
+        self.repaint = None
+        self.chrome = (panel, bar, face, commands, self.front_panel, meter_tools, meter_grid)
+        if panel.tk.call("tk", "windowingsystem") == "win32":
+            panel.bind("<Configure>", self.resize_dashboard)
 
         self.package = ttk.Label(self.segments, style="Guide.TLabel")
         self.package.pack(anchor="w", pady=(12, 5))
@@ -308,9 +405,20 @@ class Monitor:
         button.state(["disabled"])
         self.controls[action] = button
 
+    def open_menu(self):
+        if self.menu is not None:
+            self.menu.lift()
+        elif self.latest and "amp" in self.feeds and not self.pending:
+            self.menu = AmpMenu(self)
+            self.refresh_controls()
+
     def open_settings(self, tab=None):
         if tab is not None:
             self.settings_tabs.select(tab)
+        # Bind to a mapped owner, not the withdrawn intro window.
+        owner = self.panel.winfo_toplevel()
+        owner.update_idletasks()
+        self.settings.transient(owner)
         self.settings.deiconify()
         self.settings.lift()
         self.settings.focus_set()
@@ -438,10 +546,12 @@ class Monitor:
         webbrowser.open(f"http://{address}/")
 
     def start_feed(self, key, endpoint=None):
-        stop, events, commands = threading.Event(), queue.SimpleQueue(), queue.Queue(maxsize=1)
-        worker = threading.Thread(target=poll, args=(stop, events, endpoint, commands), daemon=True)
+        # At most one pending key and one LCD read.
+        stop, events, commands = threading.Event(), queue.SimpleQueue(), queue.Queue(maxsize=2)
+        lights = queue.SimpleQueue()
+        worker = threading.Thread(target=poll, args=(stop, events, endpoint, commands, lights), daemon=True)
         self.feeds[key] = {"stop": stop, "events": events, "commands": commands,
-                           "stamp": time.monotonic(), "thread": worker}
+                           "lights": lights, "stamp": time.monotonic(), "thread": worker}
         worker.start()
 
     def stop_feed(self, key):
@@ -452,7 +562,10 @@ class Monitor:
                 self.retired.append(feed["thread"])
 
     def disconnected(self, message):
+        self.tune_lit = False
         self.stop_feed("amp")
+        if self.menu is not None:
+            self.menu.close()
         self.endpoint = None
         self.pending = False
         self.transport.configure(state="readonly")
@@ -506,15 +619,116 @@ class Monitor:
         self.radio.configure(text="Connecting…" if self.follow.get() else "Manual lookup")
 
     def refresh_controls(self):
+        ready = "amp" in self.feeds and not self.pending and self.latest is not None
+        if not self.latest:
+            hint = ""
+        elif self.tune_lit:
+            hint = "●  TUNE light ON"
+        elif self.pending:
+            hint = "Waiting for amp"
+        else:
+            reason = self.auto_tune_reason()
+            if reason:
+                hint = "TUNE • " + reason
+            elif panel_tune_case(self.latest):
+                hint = f"TUNE • confirm ANT {self.latest[7]}t on the panel"
+            elif self.latest[1] == "Operate":
+                hint = "TUNE • confirm Standby first"
+            else:
+                hint = "TUNE ready"
+        self.tune_hint.configure(text=hint, foreground="#4DD87A" if hint == "TUNE ready" else "#FFB84D")
+        self.menu_button.state(["!disabled"] if ready else ["disabled"])
         for action, button in self.controls.items():
-            enabled = ("amp" in self.feeds and not self.pending
-                       and control_allowed(action, self.latest))
+            if action == "tune":
+                # This opens a checked workflow. Only the worker can send the key.
+                enabled = ready and self.latest[2] == "RX" and not self.tune_lit
+            else:
+                enabled = (ready and (self.menu is None or action == "standby")
+                           and control_allowed(action, self.latest))
             button.state(["!disabled"] if enabled else ["disabled"])
 
-    def request_control(self, action):
+    def auto_tune_reason(self):
+        reason = tune_block_reason(self.latest, offer_standby=True, panel_key=True)
+        if not reason and self.menu is not None and not self.menu.physical.get():
+            if self.menu.failed:
+                return "Check the physical LCD"
+            if self.menu.last_frame is None or time.monotonic()-self.menu.last_frame > 1:
+                return "Waiting for the amp LCD"
+            if self.menu.screen and self.menu.screen.tune_lit:
+                return "TUNE light already on"
+            if not normal_display(self.menu.screen):
+                return "Exit SET on the amp first"
+        return reason
+
+    def auto_tune(self):
+        session = self.feeds.get("amp")
+        expected, menu = self.latest, self.menu
+        if not session or self.pending or self.tune_lit or not expected or expected[2] != "RX":
+            return
+        parent = menu or self.panel
+        reason = self.auto_tune_reason()
+        if reason:
+            if expected[9] == "Bypass":
+                help_text = ("The internal ATU is bypassed. To use it, choose Amp menu → SET → ANTENNA, "
+                             "highlight this band and antenna, then use Bypass. Save and exit SET.\n\n"
+                             "Leave bypass on if using an external tuner.")
+            elif expected[9] == "Tunable" and not panel_tune_case(expected):
+                help_text = "The amp excludes its internal ATU for a tunable antenna. Check the antenna assignment."
+            elif menu is not None and not tune_block_reason(expected, offer_standby=True, panel_key=True):
+                help_text = ("Exit setup or Manual Tune on the amplifier and return to its normal display. "
+                             "If the mirror is unavailable, check the amp’s own LCD and select the physical LCD option.")
+            else:
+                help_text = "Verify the selected TX antenna, internal ATU and any warnings on the amplifier."
+            messagebox.showinfo("Front-panel TUNE", f"{reason}\n\n{help_text}\n\nNo key sent.", parent=parent)
+            return
+        physical = bool(menu and menu.physical.get())
+        transition = ("Switch to Standby, verify it, then send one TUNE key? The amp will stay in Standby."
+                      if expected[1] == "Operate" else "Send one TUNE key in Standby?")
+        antenna_check = (f"The amp reports ANT {expected[7]}t. Only continue if this is a normal antenna "
+                         "and the physical TUNE key works here. For a motorised antenna, cancel and "
+                         "check SET → TUN ANT.\n\n" if panel_tune_case(expected) else "")
+        question = (f"{expected[0]}  •  Input {expected[6]}  •  Band ID {expected[3]}  •  ANT {expected[7]}\n\n"
+                    f"{antenna_check}"
+                    "Check the amp is on its normal display, outside SET and Manual Tune. "
+                    "Confirm the correct antenna and no other tuner in use.\n\n"
+                    f"{transition}\n\nYou control PTT. Check the amp’s TUNE indicator first.")
+        if not messagebox.askyesno("Front-panel TUNE", question, parent=parent, default="no"):
+            return
+        if self.feeds.get("amp") is not session or self.menu is not menu:
+            return
+        if (self.pending or self.tune_lit or self.auto_tune_reason() or self.latest[1] != expected[1]
+                or tune_context(self.latest) != tune_context(expected)
+                or (menu and menu.physical.get() != physical)):
+            target = menu.feedback if menu else self.control_note
+            target.configure(text="Amplifier state changed • no key sent")
+            return
+        return self.queue_control("tune", session, expected, menu, physical)
+
+    def request_control(self, action, menu=None):
+        if action == "tune":
+            return self.auto_tune()
         if self.pending or not control_allowed(action, self.latest) or "amp" not in self.feeds:
             return
+        if self.menu is not menu and action != "standby":
+            return
         session = self.feeds["amp"]
+        expected = self.latest
+        if action == "atu_bypass":
+            if menu is None or not menu.can_bypass():
+                return
+            page = menu.screen
+            question = ("Confirm the amp is on SET → ANTENNA and the correct slot is highlighted.\n\n"
+                        "TUNE toggles the b marker for that slot. Keep the internal ATU bypassed "
+                        "if you use an external tuner.\n\nSend one TUNE key?")
+            if not messagebox.askyesno("TUNE • antenna bypass", question, parent=menu, default="no"):
+                return
+            if (self.feeds.get("amp") is not session or self.menu is not menu or not self.latest
+                    or tune_context(self.latest) != tune_context(expected)
+                    or (menu and (not menu.can_bypass() or menu.screen != page))):
+                if self.feeds.get("amp") is session:
+                    target = menu.feedback if menu is not None and self.menu is menu else self.control_note
+                    target.configure(text="Tuning selection changed • no key sent")
+                return
         if action == "operate" and not messagebox.askyesno("Enter operate mode",
                 "Confirm the connected amplifier, antenna and radio are ready. This enables amplification when the radio transmits.",
                 parent=self.panel):
@@ -531,13 +745,29 @@ class Monitor:
         # The dialog runs Tk events. Recheck the session and recent state.
         if self.pending or self.feeds.get("amp") is not session or not control_allowed(action, self.latest):
             return
+        return self.queue_control(action, session, expected, menu)
+
+    def queue_control(self, action, session, expected, menu, physical=False):
         try:
-            self.feeds["amp"]["commands"].put_nowait((action, time.monotonic()+2.0))
+            session["commands"].put_nowait((action, time.monotonic()+2.0,
+                                             menu.cancelled if menu else None, expected, physical))
         except queue.Full:
             return
         self.pending = True
+        if menu is not None and action == "tune":
+            menu.feedback.configure(text="Waiting for TUNE acknowledgement…")
         self.control_note.configure(text="Waiting for acknowledgment…")
         self.refresh_controls()
+        return True
+
+    def resize_dashboard(self, *_):
+        if self.repaint is None:
+            self.repaint = self.panel.after_idle(self.repaint_dashboard)
+
+    def repaint_dashboard(self):
+        self.repaint = None
+        for frame in self.chrome:
+            frame.event_generate("<Expose>")
 
     def redraw_wallpaper(self, *_):
         if self.wallpaper.source is not None:
@@ -558,13 +788,40 @@ class Monitor:
         self.meter_layout.set(self.appearance.layout)
         for meter in self.meters:
             meter.set_appearance(self.appearance, self.wallpaper)
+        self.change_display()
+
+    def change_display(self, *_):
+        self.appearance.motion = self.motion.get()
+        self.appearance.return_time = self.return_time.get()
+        self.return_time.configure(state="readonly" if FRAME_RATES[self.appearance.motion] else "disabled")
+        self.appearance.rf_mode = self.rf_mode.get()
+        self.appearance.temp_scale = self.temp_scale.get()
         self.refresh_meters()
         try:
             save_appearance(self.appearance)
         except OSError:
             self.control_note.configure(text="Appearance applied • preferences could not be saved")
 
+    def animate(self):
+        self.animation = None
+        now = time.perf_counter()
+        moving = False
+        for meter in self.meters:
+            if meter.advance(now):
+                moving = True
+        fps = FRAME_RATES[self.appearance.motion]
+        if moving and fps:
+            # Schedule by absolute time so render time and Windows timer
+            # rounding don't get added to every frame.
+            self.next_frame = max(self.next_frame + 1/fps, now)
+            self.schedule_frame()
+
+    def schedule_frame(self):
+        delay = max(1, int((self.next_frame-time.perf_counter()) * 1000))
+        self.animation = self.panel.after(delay, self.animate)
+
     def refresh_meters(self, *_):
+        now = time.monotonic()
         connected = "amp" in self.feeds or self.endpoint is not None
         if connected or self.latest:
             self.meter_demo.set(False)
@@ -572,7 +829,19 @@ class Monitor:
         else:
             self.demo_button.state(["!disabled"])
         demo = self.meter_demo.get() and not connected and self.latest is None
-        source = DEMO_STATUS if demo else self.latest
+        source = self.latest
+        if demo:
+            if self.demo_start is None:
+                self.demo_start = now
+            # Offline preview stays out of the live sample history and controls.
+            wave = math.sin((now-self.demo_start)*2.4)
+            source = list(DEMO_STATUS)
+            source[4] = str(round(730 + 340*wave))
+            source[10:15] = (1.28+.18*wave, 1.55+.23*wave, 48.1+2*wave,
+                             24+10*wave, 42+5*wave)
+            self.demo_due = now + POLL_INTERVAL
+        else:
+            self.demo_start = self.demo_due = None
         if demo:
             caption, color = "DEMO • Simulated readings (offline)", "#FFB84D"
         elif source:
@@ -581,7 +850,6 @@ class Monitor:
         else:
             caption, color = ("WAITING FOR STATUS" if connected else "AMPLIFIER OFFLINE"), "#8EA8C0"
         self.meter_status.configure(text=caption, foreground=color)
-        now = time.monotonic()
         readings = list(meter_readings(source, self.temp_scale.get()))
         if demo:
             avg, peak = 675.0, 1080.0
@@ -595,12 +863,31 @@ class Monitor:
         if source and source[2]=="TX" and mode!="Instant":
             selected = avg if mode.startswith("AVG") else peak
             title = "RF OUTPUT • AVG" if mode.startswith("AVG") else "RF OUTPUT • PEP PROXY"
-            readings[0] = make_reading(title, readings[0].ticks,
-                                       selected/1000 if selected is not None else None, "kW", 3,
-                                       missing="No samples")
+            readings[0] = rf_reading(source, selected, title, "No samples")
+        fps = FRAME_RATES[self.appearance.motion]
+        duration = RETURN_TIMES[self.appearance.return_time]
+        previous = self.motion_context
+        context = (demo, tuple(source[:3]), source[-1], self.temp_scale.get(), mode, duration) if source else None
+        smooth = bool(fps and source and source[-1] == "N / N" and context == previous)
+        # Only a genuine TX → RX transition starts the return. Repeated RX
+        # frames keep it running. A new TX, alarm or disconnect cancels it.
+        dropping = (fps and source and previous and not demo and not previous[0]
+                    and source[0] == previous[1][0] and source[-1] == previous[2] == "N / N"
+                    and previous[1][2] == "TX" and source[2] == "RX")
+        self.motion_context = context
+        clock = time.perf_counter()
         for i, (meter, reading) in enumerate(zip(self.meters, readings)):
             drag = peaks[i] if self.appearance.show_trail else None
-            meter.set_reading(reading, drag if reading.value is not None else None)
+            meter.set_reading(reading, drag if reading.value is not None else None,
+                              animate=smooth, now=clock,
+                              return_seconds=duration if dropping and i < 5 else 0)
+        if not any(meter.motion for meter in self.meters):
+            if self.animation is not None:
+                self.panel.after_cancel(self.animation)
+                self.animation = None
+        elif self.animation is None:
+            self.next_frame = clock + 1/fps
+            self.schedule_frame()
 
     def display(self, data, error, observed_at=None):
         stamp = time.monotonic() if observed_at is None else observed_at
@@ -612,6 +899,10 @@ class Monitor:
         self.refresh_meters()
         for i, label in enumerate(self.values):
             val = data[i] if data else EMPTY
+            if i == 5 and data and data[0] == "2K-FA":
+                val = {"H": "MAX", "M": "MID", "L": "LOW"}.get(val, val)
+            if i == 7 and panel_tune_case(data):
+                val += "t"
             color = "#00B4D8"
             if i == 2 and data:
                 color = "#FF4D4D" if val == "TX" else "#4DD87A"
@@ -621,8 +912,9 @@ class Monitor:
         self.lookup()
 
     def tick(self):
-        self.retired = [worker for worker in self.retired if worker.is_alive()]
-        self.refresh_vendor_buttons()
+        if self.retired:
+            self.retired = [worker for worker in self.retired if worker.is_alive()]
+            self.refresh_vendor_buttons()
         for key, feed in list(self.feeds.items()):
             result = None
             while not feed["events"].empty():
@@ -632,6 +924,15 @@ class Monitor:
                 if result[3] and key == "amp":
                     self.pending = False
                     self.control_note.configure(text=result[2])
+                    if self.menu is not None and result[1] is not None:
+                        self.menu.completed(result[2])
+            if key == "amp":
+                while not feed["lights"].empty():
+                    self.tune_lit, note = feed["lights"].get_nowait()
+                    self.control_note.configure(text=note)
+                    if self.menu is not None:
+                        self.menu.feedback.configure(text=note)
+                    self.refresh_controls()
             if result:
                 stamp, data, error, command_result = result
                 feed["stamp"] = stamp if data is not None else None
@@ -641,7 +942,7 @@ class Monitor:
                 if command_result:
                     error = ""
                 elif key == "amp" and self.control_note.cget("text").startswith(("Connect for controls", "Controls disabled", "Connecting")):
-                    self.control_note.configure(text="Controls ready • selection and manual ATU keys require standby RX.")
+                    self.control_note.configure(text="Amp menu opens SET and navigation keys • use standby RX with no warnings or alarms.")
             elif feed["stamp"] and time.monotonic()-feed["stamp"] > 3:
                 if key == "amp":
                     self.disconnected("Status lost • reconnect manually")
@@ -658,12 +959,18 @@ class Monitor:
             else:
                 self.radio.configure(text=error or "Radio VFO / localhost 4532")
                 self.freq.set("" if data is None else str(data))
-        if self.latest is not None:
+        if self.menu is not None:
+            self.menu.update_panel()
+        if self.demo_due is not None and time.monotonic() >= self.demo_due:
             self.refresh_meters()
-        self.timer = self.panel.after(100, self.tick)
+        self.timer = self.panel.after(25 if self.feeds or self.demo_due is not None else 100, self.tick)
 
     def shutdown(self, event):
         if event.widget == self.panel:
+            if self.repaint is not None:
+                self.panel.after_cancel(self.repaint)
+            if self.animation is not None:
+                self.panel.after_cancel(self.animation)
             if hasattr(self, "timer"):
                 self.panel.after_cancel(self.timer)
             for feed in self.feeds.values():

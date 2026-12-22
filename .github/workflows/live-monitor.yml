@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  VERSION: v4.8.1
-  APP: M9XDT-AmpSuite-v4.8.1
+  VERSION: v4.8.2
+  APP: M9XDT-AmpSuite-v4.8.2
 
 jobs:
   windows:
@@ -56,7 +56,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release AmpSuite v4.8.1'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release AmpSuite v4.8.2'))
     needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 8

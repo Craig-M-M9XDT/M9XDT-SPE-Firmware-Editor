@@ -23,17 +23,31 @@ class MeterTests(unittest.TestCase):
         self.assertEqual(gauges[0].ticks[-1], 1.5)
 
     def test_power_range_is_model_specific_and_overflow_is_labelled(self):
-        gauge = meter_readings(status(f0="2K-FA", f4="2400"))[0]
-        self.assertEqual(gauge.ticks[-1], 2)
-        self.assertEqual(gauge.readout, "2.400 kW")
+        gauge = meter_readings(status(f0="1.5K-FA", f4="1800"))[0]
+        self.assertEqual(gauge.ticks[-1], 1.5)
+        self.assertEqual(gauge.readout, "1.800 kW")
         self.assertEqual(gauge.note, "Outside scale")
-        self.assertEqual(scaled_fraction(gauge.value, 0, 2), 1)
+        self.assertEqual(scaled_fraction(gauge.value, 0, 1.5), 1)
 
     def test_invalid_values_are_not_fake_zero(self):
         for value in ("NaN", "inf", "bad", "", None):
             self.assertIsNone(number(value))
         gauges = meter_readings(status(f4="invalid", f10="0.00", f11="nan", f12="-1", f13="x"))
         self.assertTrue(all(g.value is None for g in gauges[:5]))
+
+    def test_2k_real_watt_scales(self):
+        for level, ticks in (("L", (0, 150, 300, 450, 600)), ("M", (0, 300, 600, 900, 1200)),
+                             ("H", (0, 600, 1200, 1800, 2400))):
+            for watts in (*ticks, ticks[-1]-1, ticks[-1]+1):
+                gauge = meter_readings(status(f0="2K-FA", f4=str(watts), f5=level))[0]
+                self.assertEqual(gauge.ticks, ticks)
+                self.assertEqual(gauge.value, watts)
+                self.assertEqual(gauge.readout, f"{watts} W")
+                self.assertEqual(gauge.note, "Outside scale" if watts > ticks[-1] else "")
+            for model in ("1.3K-FA", "1.5K-FA"):
+                other = meter_readings(status(f0=model, f5=level))[0]
+                self.assertEqual(other.ticks[-1], 1.5)
+                self.assertEqual(other.readout, "0.845 kW")
 
     def test_rx_without_rf(self):
         gauges = meter_readings(status(f2="RX", f4="0000", f10="0.00", f11="0.00", f12="0.0", f13="0.0"))

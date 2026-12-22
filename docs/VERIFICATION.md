@@ -1,4 +1,46 @@
-# AmpSuite 4.8.1 · Verification
+# AmpSuite 4.8.2 · Verification
+
+## Front-panel TUNE on the 2K-FA
+
+On 22 December 2026 a 2K-FA operator confirmed that the dashboard TUNE control worked on a conventional antenna after the fix in the final preview. Earlier builds blocked TUNE locally when the amplifier reported a tunable antenna. The release asks for confirmation on each use in this case and leaves the antenna assignment intact.
+
+Tests simulate a 2K-FA in Operate and RX on a clear path with the tunable flag set, checking cancellation, one verified change to Standby, one TUNE request, lamp on and off, acknowledgement without a light, and blocking during TX, SET, warnings, alarms, and changes of antenna. A status transition from t to a on the same path is accepted on entry to Standby. The normal function remains separate from bypass.
+
+The 2K-FA key is 0x09 in the SPE programmer’s guide and in the normal TUNE action in the [manufacturer’s Term 2K package](https://www.spetlc.com/en/download-2kfa-uk.html). The app keeps the documented three-byte sync used by its other keys. The display reply uses the active-low TUNE indicator, bit 0x40 of the high flag byte. The display checksum must pass. A key acknowledgement alone cannot prove the light came on. The operator’s confirmation covers the TUNE control. No SWR measurement or stored match was independently verified.
+
+## TUNE interlocks and meter behaviour
+
+A recorded 2K-FA standby reply was replayed through the Windows interface with a simulated port. Auto Tune was available and one TUNE key was sent after confirmation. A separate replay used a third-series 2K-FA standby LCD. No real serial commands were sent. The captures are excluded from the ZIPs.
+
+Tests cover the LCD viewer open and closed, the normal display and SET pages, a delayed Standby response, a refused mode change, antenna and alarm changes, TX, cancellation and an invalid acknowledgement. On hardware, verify the correct display, TUNE indicator and eventual match yourself. The command acknowledgement alone cannot confirm a match.
+
+The operator confirmed the LOW, MID and MAX full scales on the 2K-FA. Tests cover both layouts, all RF modes, scale changes, over-range readings, return timing, repeated RX samples, a new TX, alarms and disconnects. The tests also check that RF sample history clears immediately and other amplifier models retain their original scales.
+
+## Command and meter tests
+
+Synthetic tests exercise a 76-byte 2K-FA status stream, the direct TUNE request and acknowledgement, confirmation cancellation, a second click while busy, antenna changes and interlocks during transmit, bypass, warnings or alarms. A separate test checks the menu key on a synthetic ANTENNA page. These tests do not measure RF or confirm a stored match.
+
+The 2K-FA high-power display test uses 0, 600, 1200, 1800, 2000, 2400 and 2401 W. The gauge reaches full scale at 2400 W. Both styles are checked at full and half scale and in AVG and sample peak modes. See the [2K-FA front panel illustration](https://www.spetlc.com/images/download/2K-FA/Depliant_2K-FA_EN.pdf) and sections 8, 10 and 11 of the manual below.
+
+## Menu navigation, rendering and serial communication
+
+This release builds on the public v4.8.1 source at `e7a9e50011d4a128abb50d92148890a6f5c2b917`. Tests used Windows x64 with Python 3.12, Tk 8.6, Pillow 13 and pySerial 3.5.
+
+The synthetic 2K-FA test exercises the Tk buttons, command queue, worker, serial framing, reply validation and display. Tests check each menu key, command blocking during TX, cancellation, model mismatch, bad acknowledgements, LCD corruption, a physical-display fallback and the original 75/76-byte status variants. The LCD test splits a synthetic 371-byte screen at all 370 internal byte boundaries.
+
+An independent offline check used a captured 1.3K-FA home frame and five published 2K-FA screen grids. The 2K-FA grids were put into synthetic frames for replay. The decoded cursor matched CONFIG, ANTENNA, CAT and MANUAL TUNE. The original captures are excluded from this distribution.
+
+A four-second simulated serial run with all six meters moving showed approximately 42 distinct analogue needle positions per second and 37 segmented marker positions per second, compared with roughly 2 per second in v4.8.1. The measurement sampled Tk canvas coordinates at 1160 × 830 on this Windows PC. It does not measure monitor refresh or RF sampling. Actual performance varies. The target rate is a rendering preference.
+
+These simulations do not verify RF output or saved CAT or antenna settings. The LCD format is based on observations and may vary across firmware or LAN bridges. Only checksum-valid full frames are displayed. Unknown symbols can appear blank. The setup keys use the regular SPE command path and check status before each press. An acknowledgement cannot establish that the amplifier saved a choice.
+
+## References
+
+- [SPE Application Programmer’s Guide, pp. 5–10](https://www.spetlc.com/images/download/SPE_Application_Programmers_Guide.pdf)
+- [SPE Expert 2K-FA manual, chapter 10](https://www.spetlc.com/images/download/2K-FA/EXPERT2K-FA-EN-rev.3.0.pdf)
+- [Expert Amp Server display format notes](https://github.com/FtlC-ian/expert-amp-server/blob/main/docs/PROTOCOL.md) and [third-series display grids](https://github.com/FtlC-ian/expert-amp-server/tree/main/internal/server/testdata/third_series)
+
+## Earlier v4.8.1 verification
 
 22 December 2026 · Windows x64 package
 
@@ -73,4 +115,4 @@ The offline checks used Python 3.12 on Linux with a virtual graphical display. T
 
 For local regression tests, set M9XDT_COLLECTION to a flat directory of the owner’s raw PK files. M9XDT_FIRMWARE_TEST_DIR and M9XDT_LATEST_FIRMWARE_TEST_DIR can point to that directory. M9XDT_EARLY_EDITS points to the separate folder containing three previous experimental edits. Run `python -m unittest discover -v` with a graphical display. Without those files the corresponding tests skip. No PK contents are distributed.
 
-Apart from the user-confirmed V1 USB connection above, no live amplifier connection, firmware transfer or RF operation was verified. The software is independent of SPE. Use at your own risk.
+The reported hardware checks cover the 1.3K-FA V1 connection, 2K-FA display and 2K-FA TUNE control. They do not establish RF performance or verify firmware transfer. The software is independent of SPE. Use at your own risk.

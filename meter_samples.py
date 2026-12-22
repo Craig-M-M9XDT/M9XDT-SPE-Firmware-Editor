@@ -10,12 +10,14 @@ class MeterSamples:
         self.power = deque()
         self.trails = [deque() for _ in range(6)]
         self.model = None
+        self.rf_ticks = None
 
     def clear(self):
         self.power.clear()
         for trail in self.trails:
             trail.clear()
         self.model = None
+        self.rf_ticks = None
 
     def add(self, status, readings, stamp):
         if not status:
@@ -24,6 +26,11 @@ class MeterSamples:
         if status[0] != self.model:
             self.clear()
             self.model = status[0]
+        # A peak or average from MAX must not appear on the smaller LOW face.
+        if self.rf_ticks != readings[0].ticks:
+            self.power.clear()
+            self.trails[0].clear()
+            self.rf_ticks = readings[0].ticks
         power = number(status[4])
         if status[2] != "TX" or power is None or power < 0:
             self.power.clear()

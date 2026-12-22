@@ -11,6 +11,9 @@ import time
 
 REQUEST = bytes.fromhex("55 55 55 01 90 90")
 HEADER = bytes.fromhex("AA AA AA 43")
+LCD_REQUEST = bytes.fromhex("55 55 55 01 80 80")
+LCD_HEADER = bytes.fromhex("AA AA AA 6A 01 95 FE")
+MENU_KEYS = {"cat": 0x0E, "left": 0x0F, "right": 0x10, "set": 0x11}
 MODELS = {"13K": "1.3K-FA", "15K": "1.5K-FA", "20K": "2K-FA"}
 ATU = {"a": "Enabled", "b": "Bypass", "t": "Tunable"}
 EMPTY = "—"
@@ -26,7 +29,7 @@ COMMANDS = {"standby": 0x0D, "operate": 0x0D, "input": 0x01,
             "band_down": 0x02, "band_up": 0x03,
             "inductance_down": 0x05, "inductance_up": 0x06,
             "capacitance_down": 0x07, "capacitance_up": 0x08,
-            "power_off": 0x0A}
+            "tune": 0x09, "atu_bypass": 0x09, "power_off": 0x0A, **MENU_KEYS}
 
 
 @dataclass(frozen=True)
@@ -124,11 +127,13 @@ def parse_status(packet):
 def read_frame(port, header, length, timeout=.75):
     data = bytearray()
     deadline = time.monotonic() + timeout
+    need = length
     while time.monotonic() < deadline:
-        data.extend(port.read(length))
+        data.extend(port.read(need))
         start = data.find(header)
         if start >= 0 and len(data) >= start+length:
             return bytes(data[start:start+length])
+        need = length if start < 0 else start+length-len(data)
         if len(data) > length*4:
             data = data[-length:]
     raise ValueError("No complete reply")
@@ -139,48 +144,141 @@ def write_frame(port, frame):
         raise OSError("Incomplete write")
 
 
+@dataclass(frozen=True)
+class LCD:
+    """Validated screen text, cursor and front-panel indicators."""
+    lines: tuple[str, ...]
+    highlights: tuple[tuple[int, int, int], ...]
+    tune_lit: bool = False
+    set_lit: bool = False
+
+
+def _cell(byte):
+    if 1 <= byte <= 0x5f:
+        return chr(byte + 32)
+    if 0x61 <= byte <= 0x7e:
+        return chr(byte)
+    # SPE uses custom cells, including parts of an image on the home screen.
+    # Leave decorative artwork blank rather than guessing text or settings.
+    return {0x8d: "─", 0x99: "◀", 0x9a: "▲", 0x9b: "▼", 0x9c: "▶",
+            0xaa: "°", 0xae: "●"}.get(byte, " ")
+
+
+def parse_lcd(packet):
+    """Validate the observed 8 x 40 GetLCD format, including the cursor plane."""
+    if (len(packet) != 371 or not packet.startswith(LCD_HEADER)
+            or (sum(packet[7:369]) & 0xffff) != int.from_bytes(packet[369:], "little")):
+        raise ValueError("Incomplete or invalid LCD frame")
+    cells = "".join(map(_cell, packet[9:329]))
+    lines = tuple(cells[i:i+40] for i in range(0, 320, 40))
+    spans = []
+    for row in range(8):
+        start = None
+        for column, bits in enumerate(packet[329:369] + b"\0"):
+            if bits & (1 << row):
+                if start is None:
+                    start = column
+            elif start is not None:
+                spans.append((row, start, column))
+                start = None
+    # SPE Term 2K reads the active-low indicators in the high flag byte.
+    # These bits are covered by the same checksum as the display.
+    lamps = packet[8] ^ 0xff
+    return LCD(lines, tuple(spans), bool(lamps & 0x40), bool(lamps & 0x20))
+
+
+def read_lcd(port):
+    port.reset_input_buffer()
+    write_frame(port, LCD_REQUEST)
+    return parse_lcd(read_frame(port, LCD_HEADER, 371, timeout=.35))
+
+
 def read_status(port):
     port.reset_input_buffer()
     write_frame(port, REQUEST)
     data = bytearray()
     deadline = time.monotonic() + .75
+    # pySerial waits for the entire requested byte count. Read the optional
+    # final LF separately to avoid an 80 ms timeout on every standard reply.
+    need = 75
     while time.monotonic() < deadline:
-        data.extend(port.read(76))
+        data.extend(port.read(need))
         start = data.find(HEADER)
         if start >= 0:
             candidate = data[start:]
-            if len(candidate) >= 75:
-                try:
-                    return parse_status(bytes(candidate[:75]))
-                except ValueError:
-                    if len(candidate) >= 76:
-                        return parse_status(bytes(candidate[:76]))
+            length = 76 if candidate[73:74] == b"," else 75
+            need = length - len(candidate)
+            if need <= 0:
+                return parse_status(bytes(candidate[:length]))
         if len(data) > 304:
             data = data[-76:]
     raise ValueError("No valid complete status reply")
 
 
-def control_allowed(action, status):
+def tune_context(status):
+    """Bind confirmation to the same model, band, input, antenna, bank and ATU."""
+    return (status[0], status[3], *status[6:10])
+
+
+def panel_tune_case(status):
+    """Some 2K-FA owners report a working front key despite the 't' flag."""
+    return bool(status and status[0] == "2K-FA" and status[9] == "Tunable")
+
+
+def tune_block_reason(status, *, offer_standby=False, panel_key=False):
+    if not status:
+        return "Connect to the amp"
+    if status[2] != "RX":
+        return "Return to RX"
+    if status[-1] != "N / N":
+        return f"Check warning / alarm {status[-1]} on the amp"
+    if status[1] != "Standby" and not (offer_standby and status[1] == "Operate"):
+        return "Select Standby"
+    if len(status[7]) != 1 or status[7] not in ("123456" if status[0] == "2K-FA" else "1234"):
+        return "Select a TX antenna"
+    if status[9] == "Bypass":
+        return "ATU bypassed • use SET → ANTENNA"
+    if status[9] == "Tunable":
+        if panel_key and panel_tune_case(status):
+            return ""
+        return "Tunable antenna selected"
+    if status[9] != "Enabled":
+        return "ATU state unknown"
+    return ""
+
+
+def normal_display(screen):
+    """Recognise the amp's main display without treating SET pages as home."""
+    if screen is None or screen.set_lit:
+        return False
+    lines = [line.strip(" ─").upper() for line in screen.lines]
+    if lines[0].startswith(("SET", "ANTENNA", "SELECT", "MANUAL", "CAT ", "ALARMS")):
+        return False
+    return (any(line in ("STANDBY", "OPERATE") for line in lines[:5])
+            or all(word in lines[6].split() for word in ("BAND", "ANT", "OUT", "TEMP")))
+
+
+def control_allowed(action, status, *, panel_key=False):
     if action not in COMMANDS or not status or status[2] != "RX":
         return False
     if action == "standby":
         return status[1] == "Operate"
+    if action == "tune":
+        return not tune_block_reason(status, panel_key=panel_key)
+    if action == "atu_bypass":
+        # Inside SET / ANTENNA the very same key edits the highlighted slot.
+        return status[1] == "Standby" and status[-1] == "N / N"
     if action == "operate":
         return status[1] == "Standby" and status[-1] == "N / N"
     if action in ("inductance_down", "inductance_up", "capacitance_down", "capacitance_up"):
         return status[1] == "Standby" and status[-1] == "N / N" and status[9] == "Enabled"
-    if action in ("input", "antenna", "power", "band_down", "band_up", "power_off"):
+    if action in MENU_KEYS or action in ("input", "antenna", "power", "band_down", "band_up", "power_off"):
         return status[1] == "Standby" and status[-1] == "N / N"
     return True
 
 
-def perform_control(port, action, stop, expires):
-    """Verify fresh RX state, send one key and read back status. Never retry it."""
-    status = read_status(port)
-    if stop.is_set() or time.monotonic() > expires:
-        return status, "Request expired"
-    if not control_allowed(action, status):
-        return status, "Control unavailable in current amplifier state"
+def _press_once(port, action):
+    """Acknowledge one key. Retrying could undo the action."""
     code = COMMANDS[action]
     body = bytes((code, code))
     write_frame(port, b"\x55\x55\x55\x01" + body)
@@ -189,9 +287,94 @@ def perform_control(port, action, stop, expires):
     reply = read_frame(port, b"\xAA\xAA\xAA\x01", 6, timeout=.75)
     if reply != ack:
         raise ValueError("Unexpected acknowledgment")
+
+
+def perform_control(port, action, stop, expires, *, cancelled=None, model=None, expected_tune=None,
+                    standby_first=False, check_home=False, panel_key=False, on_tune_ack=None):
+    """Read fresh status before each authorised front-panel key."""
+    def expired():
+        return stop.is_set() or time.monotonic() > expires or (cancelled and cancelled.is_set())
+
+    def page_problem():
+        if not check_home:
+            return ""
+        try:
+            screen = read_lcd(port)
+        except ValueError:
+            return "LCD unavailable • verify the physical LCD in Amp menu"
+        if screen.tune_lit:
+            return "TUNE light already on"
+        return "" if normal_display(screen) else "Check the amp display and exit SET"
+
+    auto = action == "tune"
+    # The exceptional 't' path requires an explicit front-key confirmation
+    # tied to the actual 2K-FA, including the reported antenna and input.
+    panel_key = bool(auto and panel_key and expected_tune and expected_tune[0] == "2K-FA"
+                     and expected_tune[-1] == "Tunable")
+    problem = page_problem() if auto and not expired() else ""
+    status = read_status(port)
+    if expired():
+        return status, "Request expired"
+    if model and model != status[0]:
+        return status, "Amplifier changed • no key sent"
+    if auto or action == "atu_bypass":
+        if action == "atu_bypass" and cancelled is None:
+            return status, "Wrong TUNE context • no key sent"
+        if expected_tune is not None and tune_context(status) != expected_tune:
+            return status, "Tuning selection changed • no key sent"
+    if problem:
+        return status, problem + " • no key sent"
+    if auto and standby_first:
+        if (expected_tune is None or status[1] != "Operate"
+                or tune_block_reason(status, offer_standby=True, panel_key=panel_key)):
+            return status, "Amplifier state changed • no key sent"
+        _press_once(port, "standby")
+        status = read_status(port)
+        # Some units acknowledge the mode key before publishing the new mode.
+        # Poll status only. Another mode key could put the amp back in Operate.
+        for _ in range(3):
+            if (status[1] != "Operate" or expired() or tune_context(status) != expected_tune
+                    or tune_block_reason(status, offer_standby=True, panel_key=panel_key)):
+                break
+            if stop.wait(.08) or expired():
+                break
+            status = read_status(port)
+        if status[1] != "Standby":
+            return status, "Standby not confirmed • TUNE not sent"
+        # Standby may restore the documented 'a' on the same antenna. Never
+        # accept a different antenna, band, input, bank or a transition to 'b'.
+        if panel_key and tune_context(status) == (*expected_tune[:-1], "Enabled"):
+            expected_tune = tune_context(status)
+            panel_key = False
+        if expired() or tune_context(status) != expected_tune or tune_block_reason(status, panel_key=panel_key):
+            return status, "Amplifier state changed or request expired • TUNE not sent"
+        if check_home:
+            problem = page_problem()
+            if problem:
+                return status, problem + " • TUNE not sent"
+            status = read_status(port)
+            if tune_context(status) != expected_tune:
+                return status, "Tuning selection changed • TUNE not sent"
+    if auto and (reason := tune_block_reason(status, panel_key=panel_key)):
+        return status, reason + " • TUNE not sent"
+    if not control_allowed(action, status, panel_key=panel_key) or (cancelled is not None and not control_allowed("set", status)):
+        return status, "Control unavailable in current amplifier state"
+    if expired():
+        return status, "Request expired"
+    _press_once(port, action)
+    if auto and on_tune_ack is not None and status[0] == "2K-FA":
+        on_tune_ack()
     if action == "power_off":
         return None, "Power-off acknowledged • reconnect manually when powered on"
     result = read_status(port)
+    if action == "tune":
+        if result[-1] != "N / N":
+            return result, f"TUNE acknowledged • check warning / alarm {result[-1]} before proceeding"
+        return result, "TUNE acknowledged • check the amp’s TUNE indicator • you control PTT"
+    if action == "atu_bypass":
+        return result, "TUNE acknowledged • check the highlighted antenna’s b marker"
+    if action in MENU_KEYS:
+        return result, f"Acknowledged {action.upper()} • check the amplifier display"
     if action in ("standby", "operate") and result[1].lower() != action:
         return result, "Acknowledged; requested mode not confirmed"
     return result, "Acknowledged • status refreshed"

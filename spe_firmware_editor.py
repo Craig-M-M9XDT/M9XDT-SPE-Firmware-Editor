@@ -14,7 +14,7 @@ from legacy_editor import add_legacy_tab
 from startup import Intro
 
 
-TITLE = "M9XDT AmpSuite v4.8.1"
+TITLE = "M9XDT AmpSuite v4.8.2"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -30,7 +30,7 @@ GUIDE = (
     ("Check the identified release", "Known identifies a catalogued layout. Auto matches table structure only. Confirm the hardware and revision independently. Ambiguous or damaged tables stay read-only."),
     ("Apply the continuous HF preset", "Choose the standard preset or the split option, then apply. Split starts the 10 m operating rows at 26.001 MHz and CAT ID 09 at 27.900 MHz. The amp keeps its existing labels."),
     ("Save an experimental copy", "Save to a new filename. The editor verifies the bytes it wrote. That check cannot establish how an amplifier will behave."),
-    ("Live amplifier front panel", "Open the top menu (F10) and Settings → Connection. Select USB or the SPE LAN-UNIT, close Settings and press Connect. Settings also contains the meter preferences, offline preview, and ATU/filter segment table."),
+    ("Live amplifier", "Choose App settings → Connection, then Connect. Exit SET and press TUNE in RX. Confirm the switch to Standby if prompted. Verify the TUNE indicator before using PTT. To change bypass, open Amp menu → SET → ANTENNA, highlight the slot and use Bypass. Follow the amp’s prompts to save and exit."),
     ("Use SPE’s own update utility separately", "Consult SPE for firmware and update procedures for your exact amplifier. Check the permitted frequency range and equipment limits before transmitting."),
 )
 
@@ -110,7 +110,7 @@ def app(*, smoke_test=False, skip_intro=False):
                     font=ui_font(8, semibold=True), padding=(0, 1))
 
     install_rounded_styles(root, style)
-    shell = AppShell(root, "AmpSuite v4.8.1")
+    shell = AppShell(root, "AmpSuite v4.8.2")
     notebook = shell.deck
     monitor = Monitor(notebook)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
@@ -122,7 +122,7 @@ def app(*, smoke_test=False, skip_intro=False):
     for heading, detail in GUIDE:
         ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(10, 3))
         ttk.Label(howto, text=detail, wraplength=735, justify="left").pack(anchor="w")
-    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8.1/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
+    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8.2/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
     ttk.Button(howto, text="SPE downloads and support", command=lambda: webbrowser.open(SPE_SUPPORT)).pack(anchor="w", pady=16)
 
     catalogue = ttk.Frame(notebook, padding=16)

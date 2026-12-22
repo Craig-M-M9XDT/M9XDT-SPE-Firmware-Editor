@@ -8,6 +8,10 @@ import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
 METER_NAMES = ("RF output", "Antenna SWR", "ATU SWR", "PA voltage", "PA current", "Temperature")
+FRAME_RATES = {"Smooth (60 FPS)": 60, "Balanced (30 FPS)": 30, "Instant (no animation)": 0}
+RETURN_TIMES = {"Quick (0.6 s)": .6, "Gentle (1.2 s)": 1.2, "Slow (2 s)": 2.0, "Instant": 0.0}
+RF_MODES = ("Instant", "AVG (samples)", "PEP proxy (sample peak)")
+TEMP_SCALES = ("As reported", "°C", "°F")
 
 
 def valid_color(value, fallback):
@@ -23,6 +27,10 @@ class Appearance:
     image_strength: int = 30
     show_trail: bool = True
     layout: str = "Analogue"
+    motion: str = "Smooth (60 FPS)"
+    return_time: str = "Gentle (1.2 s)"
+    rf_mode: str = "Instant"
+    temp_scale: str = "As reported"
 
     @classmethod
     def from_dict(cls, data):
@@ -43,6 +51,11 @@ class Appearance:
             out.show_trail = data["show_trail"]
         if data.get("layout") in ("Analogue", "Segmented bars"):
             out.layout = data["layout"]
+        for key, choices in (("motion", tuple(FRAME_RATES)), ("return_time", tuple(RETURN_TIMES)),
+                             ("rf_mode", RF_MODES),
+                             ("temp_scale", TEMP_SCALES)):
+            if data.get(key) in choices:
+                setattr(out, key, data[key])
         return out
 
 

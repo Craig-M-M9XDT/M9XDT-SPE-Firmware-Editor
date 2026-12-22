@@ -19,8 +19,8 @@ def install_rounded_styles(root, style):
     }
     images = []
 
-    def surface(fill, outline):
-        im = Image.new("RGBA", (48*3, 34*3))
+    def surface(fill, outline, backing):
+        im = Image.new("RGBA", (48*3, 34*3), backing)
         draw = ImageDraw.Draw(im)
         draw.rounded_rectangle((1, 1, 48*3-2, 34*3-2), radius=30, fill=fill,
                                outline=outline, width=3)
@@ -32,11 +32,12 @@ def install_rounded_styles(root, style):
         # No default clam focus/outline elements: notably prevents the stray
         # rectangle across the unused portion of the navigation header.
         element = f"FCC{index}.rounded"
-        normal = surface(fill, outline)
-        disabled = surface("#192635", "#293746")
-        pressed = surface("#293D50", "#60C5DB")
-        active = surface(fill, "#60C5DB")
-        focused = surface(fill, "#C8F0FF")
+        backing = "#142131" if "Nav" in name else "#0F0F1A"
+        normal = surface(fill, outline, backing)
+        disabled = surface("#192635", "#293746", backing)
+        pressed = surface("#293D50", "#60C5DB", backing)
+        active = surface(fill, "#60C5DB", backing)
+        focused = surface(fill, "#C8F0FF", backing)
         style.element_create(element, "image", normal, ("disabled", disabled),
                              ("pressed", pressed), ("focus", focused),
                              ("active", active), border=(11, 11, 11, 11), padding=(5, 3), sticky="nsew")

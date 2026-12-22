@@ -169,7 +169,8 @@ class GuiTests(unittest.TestCase):
 
         m.endpoint = Endpoint("USB", "COM5")
         m.display(parse_status(frame(EXAMPLE.replace(b"S,R", b"O,T").replace(b"0000", b"0750"))), "")
-        self.assertEqual(m.meters[0].reading.readout, "0.750 kW")
+        self.assertEqual(m.meters[0].reading.readout, "750 W")
+        self.assertEqual(m.meters[0].reading.note, "Outside scale")
         self.assertTrue(m.meters[0].find_withtag("needle"))
         self.assertTrue(m.meters[0].find_withtag("surface"))
         self.assertGreater(m.meters[0].winfo_width(), 150, geometry)

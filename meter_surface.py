@@ -77,3 +77,37 @@ def render_surface(width, height, face, accent, artwork=None):
     draw.line((19*scale,(h-12)*scale,(w-20)*scale,(h-12)*scale),
               fill="#233747",width=scale)
     return im.resize((width,height),Image.Resampling.LANCZOS)
+
+
+def draw_scale(image, dial, ticks, face, accent, ink, muted):
+    """Bake the scale into the cached background, including antialiased ticks."""
+    import math
+    from PIL import ImageFont
+    cx, cy, radius = dial
+    try:
+        font = ImageFont.truetype("segoeui.ttf", 22)
+    except OSError:
+        font = ImageFont.load_default(size=21)
+    # Scale only the dial area, leaving the rest of the glass untouched.
+    l, t = int(cx - radius - 6), int(cy - radius - 6)
+    bounds = (l, t, int(cx + radius + 7), int(cy + 3))
+    area = image.crop(bounds)
+    layer = area.resize((area.width*2, area.height*2), Image.Resampling.BILINEAR)
+    pen = ImageDraw.Draw(layer)
+    def point(f, scale):
+        angle = math.radians(156-132*f)
+        return (round(2*(cx-l+math.cos(angle)*radius*scale)),
+                round(2*(cy-t-math.sin(angle)*radius*scale)))
+    box = tuple(round(2*v) for v in (cx-l-radius,cy-t-radius,cx-l+radius,cy-t+radius))
+    pen.arc(box,204,336,fill=mix(face,"#09121e",.7),width=12)
+    pen.arc(box,204,336,fill=mix(ink,accent,.63),width=4)
+    low, high = ticks[0], ticks[-1]
+    for a, b in zip(ticks, ticks[1:]):
+        for n in range(1, 5):
+            f = (a+(b-a)*n/5-low)/(high-low)
+            pen.line((point(f,.90),point(f,.98)), fill=muted, width=2)
+    for tick in ticks:
+        f = (tick-low)/(high-low)
+        pen.line((point(f,.84),point(f,1)),fill=ink,width=4)
+        pen.text(point(f,.69), f"{tick:g}", font=font, anchor="mm", fill=ink)
+    image.paste(layer.resize(area.size, Image.Resampling.LANCZOS), (l,t))
