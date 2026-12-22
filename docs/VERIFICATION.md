@@ -1,12 +1,20 @@
-# AmpSuite 4.8 · Verification
+# AmpSuite 4.8.1 · Verification
 
-20 December 2026 · Windows x64 package
+22 December 2026 · Windows x64 package
 
-## 4.8 live connection update
+## 2K-FA status replies
 
-On 21 December 2026 a user confirmed the original 1.3K-FA V1 USB connection worked with the preview. The parser accepts its additional separator byte and fragmented replies while retaining checksum checks. Synthetic regression coverage was added; the stable build must pass CI. Other hardware functions remain unverified.
+Three captured 2K-FA standby replies were each 76 bytes long. The extra comma sits between the two-byte checksum and the final CR/LF. Version 4.8 only accepted this variant from a 1.3K-FA. Version 4.8.1 also accepts it from a 2K-FA. The 67-byte payload and both checksum bytes remain intact.
 
-## Compatibility results
+Offline replay through the polling loop decoded all three replies. The parser also decoded the complete frame and every possible two-part split. It rejected all 608 single-bit alterations of the captured frame. This replay does not verify live hardware, RF output or control commands.
+
+The public regression test uses a synthetic 2K-FA reply whose checksum contains a carriage return. It checks all 75 split points, both checksum bytes, the separator and the terminator. The suite also checks the standard 75-byte response and the earlier 76-byte 1.3K-FA response.
+
+## Earlier 1.3K-FA verification
+
+A user confirmed the original 1.3K-FA V1 USB connection on 21 December 2026 using the 4.8 preview.
+
+## Previous offline firmware compatibility results
 
 All 41 extracted test files could be opened, rebuilt byte-for-byte without edits, edited with both presets, saved to a new name and reopened. They represent 38 distinct input byte streams and 32 extension/revision combinations. The collection includes duplicate and previously edited samples. There is one distinct real PK5 revision.
 

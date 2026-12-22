@@ -52,7 +52,32 @@ class MonitorTests(unittest.TestCase):
         port.write.assert_called_once_with(REQUEST)
         for bad in (legacy[:71] + bytes([legacy[71] ^ 1]) + legacy[72:],
                     legacy[:73] + b";" + legacy[74:],
-                    frame(EXAMPLE)[:-2] + b",\r\n"):
+                    frame(EXAMPLE.replace(b"20K", b"15K"))[:-2] + b",\r\n"):
+            with self.assertRaises(ValueError):
+                parse_status(bad)
+
+    def test_2k_status_with_post_checksum_comma(self):
+        # Synthetic status with a CR byte inside the checksum. Only the
+        # fixed-position separator after both checksum bytes is optional.
+        data = EXAMPLE.replace(b" 33,  0,  0,", b" 30, 22, 21,")
+        standard = frame(data)
+        extended = standard[:-2] + b",\r\n"
+        self.assertEqual(len(extended), 76)
+        self.assertEqual(extended[72], 0x0D)
+        expected = parse_status(standard)
+        self.assertEqual(expected[0], "2K-FA")
+        self.assertEqual(parse_status(extended), expected)
+        for split in range(1, len(extended)):
+            with self.subTest(split=split):
+                port = Mock()
+                port.write.side_effect = len
+                port.read.side_effect = [extended[:split], extended[split:]]
+                self.assertEqual(read_status(port), expected)
+                port.write.assert_called_once_with(REQUEST)
+        for bad in (extended[:71] + bytes([extended[71] ^ 1]) + extended[72:],
+                    extended[:72] + bytes([extended[72] ^ 1]) + extended[73:],
+                    extended[:73] + b";" + extended[74:],
+                    extended[:-1], extended[:-1] + b"X", extended + b"\n"):
             with self.assertRaises(ValueError):
                 parse_status(bad)
 

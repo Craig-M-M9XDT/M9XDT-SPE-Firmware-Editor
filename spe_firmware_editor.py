@@ -14,7 +14,7 @@ from legacy_editor import add_legacy_tab
 from startup import Intro
 
 
-TITLE = "M9XDT AmpSuite v4.8"
+TITLE = "M9XDT AmpSuite v4.8.1"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -110,7 +110,7 @@ def app(*, smoke_test=False, skip_intro=False):
                     font=ui_font(8, semibold=True), padding=(0, 1))
 
     install_rounded_styles(root, style)
-    shell = AppShell(root, "AmpSuite v4.8")
+    shell = AppShell(root, "AmpSuite v4.8.1")
     notebook = shell.deck
     monitor = Monitor(notebook)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
@@ -122,7 +122,7 @@ def app(*, smoke_test=False, skip_intro=False):
     for heading, detail in GUIDE:
         ttk.Label(howto, text=heading, style="Guide.TLabel").pack(anchor="w", pady=(10, 3))
         ttk.Label(howto, text=detail, wraplength=735, justify="left").pack(anchor="w")
-    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
+    ttk.Button(howto, text="PureSignal / predistortion research", command=lambda: webbrowser.open("https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8.1/docs/PREDISTORTION.md")).pack(anchor="w", pady=(7, 0))
     ttk.Button(howto, text="SPE downloads and support", command=lambda: webbrowser.open(SPE_SUPPORT)).pack(anchor="w", pady=16)
 
     catalogue = ttk.Frame(notebook, padding=16)

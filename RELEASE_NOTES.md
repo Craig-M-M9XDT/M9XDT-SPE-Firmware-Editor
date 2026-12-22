@@ -1,35 +1,24 @@
-# M9XDT AmpSuite 4.8
+# M9XDT AmpSuite 4.8.1
 
-21 December 2026 · Windows x64
+22 December 2026 · Windows x64
 
-Download **M9XDT-AmpSuite-v4.8-Windows-x64.zip** below, extract it and start **M9XDT-AmpSuite-v4.8.exe**. No separate Python installation is required. The build is unsigned. Use **F10** for the menu and **Settings → Connection** to choose a COM port or compatible LAN-UNIT.
+## 2K-FA connection fix
 
-## New in 4.8
+AmpSuite 4.8 could open the USB port and still reject a valid SPE Expert 2K-FA status reply. Some units send an extra comma after the checksum. Version 4.8.1 recognises that format on the 2K-FA and retains support for the 1.3K-FA and standard 75-byte replies.
 
-- Original SPE Expert 1.3K-FA V1 USB status compatibility: accepts legacy 76-byte replies with the extra separator, including fragmented responses.
-- Standard 75-byte status support and checksum validation retained.
-- V1 USB connection confirmed working by a user on 21 December 2026; other hardware functions remain unverified.
-- Added synthetic regression tests for legacy framing, fragmentation and invalid replies.
+The update keeps checksum and field validation in place. It leaves amplifier controls, serial settings and the offline firmware editor unchanged. **No amplifier firmware update is required.**
 
-## Retained from 4.7
+## Getting started
 
-- The live front panel brings together six customisable meters, USB or LAN-UNIT connections and supported amplifier controls. Use the offline meter preview to explore the display.
-- The ATU and filter table can follow a local rigctld frequency or accept a manual entry in kHz. You can export the segments to CSV.
+1. Download **M9XDT-AmpSuite-v4.8.1-Windows-x64.zip** and extract it to a new folder. The portable Windows build is unsigned and includes its own Python runtime.
+2. Close SPE Term and any previous AmpSuite instance. Keep the amplifier in standby.
+3. Run **M9XDT-AmpSuite-v4.8.1.exe**. Press **F10 → Settings → Connection** and select **USB / serial**.
+4. Select or type the correct COM port, close Settings and press **Connect**. Compare the displayed model, band and temperature with the front panel.
 
-- An unfamiliar version can open for editing when the program finds one complete, recognised pair of CAT and operating tables. Neither the revision text nor a fixed address is required. The header distinguishes **KNOWN**, **AUTO** and **READ ONLY**.
-- The original 2011 Expert 2K-FA PK1 format is supported. The 2015 PK2 profile now uses its actual six-block first bank. The June 2026 PK1–PK4 rows include their complete slot and filter headers. PK5 now includes 172 rows.
-- The ZIP selector can read a collection, including one nested ZIP level, without extracting firmware to disk. RARs require separate extraction.
-- Enter a frequency in kHz to check the CAT ID, operating band, ATU slot and filter ID. The editor reports multiple slot matches. Diagnostics reflect the last validated copy.
-- **11 m split preset** selects a 26.001 MHz start for 10 m operating rows and a 27.900 MHz CAT transition on the next application of the preset. The standard preset remains the default. Neither changes LCD labels.
-- The optional repair prompt recognises three early experimental files with a shared 26.000 MHz boundary. It corrects only the 10 m lower edges in memory.
-- The M9XDT startup animation has an AmpSuite footer, skip controls and a replay option under About & Donate.
+## Verification
 
-## Tested coverage
+Three recorded 2K-FA replies decoded successfully in offline replay. Tests covered all 75 ways to split a 76-byte reply into two reads. Live operation on the physical 2K-FA still needs confirmation. No manufacturer firmware is included.
 
-Offline tests covered **41 files across 32 family/revision combinations** and **82 synthetic variants**. The PK5 evidence is from one real revision. Support for future layouts depends on the table checks. The simulated 22_10_24_A_V3 display still reads 10 m at 27.555 MHz.
-
-The editor saves a new local copy. Firmware transfer remains separate. No SPE firmware is bundled. Apart from the user-confirmed V1 USB connection, hardware, RF and update acceptance have not been verified. Independent experimental software, provided without warranty. Use at your own risk.
-
-[User guide](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8/README.md) · [Offline test results](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8/docs/VERIFICATION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
+[User guide](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8.1/README.md) · [Verification](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/blob/v4.8.1/docs/VERIFICATION.md) · [Support Craig via PayPal](https://paypal.me/CraigM9XDT)
 
 73, Craig M9XDT
