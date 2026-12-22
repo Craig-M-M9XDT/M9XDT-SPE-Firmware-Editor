@@ -50,7 +50,21 @@ jobs:
           cp mobile/main.py mobile/mobile_core.py mobile/buildozer.spec amp_connection.py mobile-stage/
       - name: Build debug-signed APK
         working-directory: mobile-stage
-        run: buildozer android debug
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not print several megabytes of compiler output to the Actions
+          # log: keep the diagnostic tail available even on lengthy failures.
+          if buildozer android debug > ../android-build.log 2>&1; then
+            tail -n 60 ../android-build.log
+          else
+            rc=$?
+            echo "Buildozer failed with exit code $rc"
+            grep -Ein 'fatal error:|(^|[[:space:]])error:|^ERROR|Exception:|Traceback|FAILURE:|What went wrong|No matching distribution|Could not|not found|Command failed' ../android-build.log | tail -n 50 || true
+            tail -n 100 ../android-build.log
+            echo "::error title=Android packaging failed::Buildozer exited with code $rc. See diagnostic tail in this step."
+            exit "$rc"
+          fi
       - name: Verify and archive APK
         run: |
           set -euo pipefail
@@ -94,29 +108,60 @@ jobs:
           set -euo pipefail
           project="$(find . -maxdepth 3 -type d -name '*.xcodeproj' -print -quit)"
           test -n "$project"
-          project_dir="$(dirname "$project")"
-          python - "$project_dir" <<'PY'
-          from pathlib import Path
-          import plistlib, sys
-          options = list(Path(sys.argv[1]).rglob("*-Info.plist")) + list(Path(sys.argv[1]).rglob("Info.plist"))
-          assert options, "App Info.plist not found"
-          for p in options:
-              data = plistlib.loads(p.read_bytes())
-              data["NSLocalNetworkUsageDescription"] = "Connect to your SPE amplifier only when you select Connect."
-              p.write_bytes(plistlib.dumps(data))
-          PY
           scheme="$(xcodebuild -project "$project" -list -json | python -c 'import json,sys; print(json.load(sys.stdin)["project"]["schemes"][0])')"
-          xcodebuild -project "$project" -scheme "$scheme" -configuration Release -sdk iphoneos -derivedDataPath "$PWD/ios-derived" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=uk.m9xdt.ampsuite MARKETING_VERSION=4.8.3 CURRENT_PROJECT_VERSION=483 build
+          args=(-project "$project" -scheme "$scheme" -configuration Release -sdk iphoneos -derivedDataPath "$PWD/ios-derived" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=uk.m9xdt.ampsuite MARKETING_VERSION=4.8.3 CURRENT_PROJECT_VERSION=483)
+          # Use Xcode's resolved app target rather than guessing the generated
+          # Info.plist or assuming a particular Xcode product directory.
+          xcodebuild "${args[@]}" -showBuildSettings -json > ios-build-settings.json
+          python - <<'PY'
+          from pathlib import Path
+          import json, plistlib
+          rows = json.loads(Path("ios-build-settings.json").read_text())
+          targets = [r["buildSettings"] for r in rows
+                     if r["buildSettings"].get("WRAPPER_EXTENSION") == "app"]
+          if len(targets) != 1:
+              raise RuntimeError(f"Expected one iOS application target; found {len(targets)}")
+          settings = targets[0]
+          plist = Path(settings["INFOPLIST_FILE"])
+          if not plist.is_absolute():
+              plist = Path(settings["SRCROOT"]) / plist
+          if not plist.is_file():
+              raise FileNotFoundError(f"Resolved app Info.plist not found: {plist}")
+          data = plistlib.loads(plist.read_bytes())
+          data["NSLocalNetworkUsageDescription"] = "Connect to your SPE amplifier only when you select Connect."
+          data["CFBundleIdentifier"] = "$(PRODUCT_BUNDLE_IDENTIFIER)"
+          data["CFBundleShortVersionString"] = "$(MARKETING_VERSION)"
+          data["CFBundleVersion"] = "$(CURRENT_PROJECT_VERSION)"
+          plist.write_bytes(plistlib.dumps(data))
+          app = Path(settings["TARGET_BUILD_DIR"]) / settings["FULL_PRODUCT_NAME"]
+          Path("ios-app-path.txt").write_text(str(app) + "\n")
+          print("Application target:", app)
+          PY
+          xcodebuild "${args[@]}" build
       - name: Package unsigned IPA for later signing
         run: |
           set -euo pipefail
-          app="$(find ios-derived/Build/Products/Release-iphoneos -maxdepth 1 -type d -name '*.app' -print -quit)"
-          test -n "$app"
-          python - "$app/Info.plist" <<'PY'
-          import plistlib,sys
-          with open(sys.argv[1],"rb") as f: p=plistlib.load(f)
-          assert p["NSLocalNetworkUsageDescription"]
-          assert p["CFBundleIdentifier"]=="uk.m9xdt.ampsuite"
+          app="$(cat ios-app-path.txt)"
+          if [[ ! -d "$app" ]]; then
+            echo "::error title=iOS product missing::Xcode's resolved application product directory was not found."
+            find ios-derived/Build/Products -maxdepth 4 -name '*.app' -type d -print || true
+            exit 1
+          fi
+          python - "$app" <<'PY'
+          from pathlib import Path
+          import plistlib, sys
+          app = Path(sys.argv[1])
+          p = plistlib.loads((app / "Info.plist").read_bytes())
+          if not p.get("NSLocalNetworkUsageDescription"):
+              raise RuntimeError("Built app is missing its local network permission description")
+          if p.get("CFBundleIdentifier") != "uk.m9xdt.ampsuite":
+              raise RuntimeError(f"Incorrect bundle ID: {p.get('CFBundleIdentifier')!r}")
+          if "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
+              raise RuntimeError(f"Not an iPhoneOS device build: {p.get('CFBundleSupportedPlatforms')!r}")
+          binary = app / p["CFBundleExecutable"]
+          if not binary.is_file():
+              raise RuntimeError(f"App executable missing: {binary}")
+          print("Validated unsigned iPhoneOS application:", app)
           PY
           mkdir -p Payload
           ditto "$app" "Payload/AmpSuite.app"
