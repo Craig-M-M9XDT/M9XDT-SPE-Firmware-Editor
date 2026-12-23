@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ampsuite-mobile-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   mobile-core-tests:
     if: github.ref == 'refs/heads/build/ampsuite-v4.8.3-cross-platform'
@@ -22,6 +25,18 @@ jobs:
         run: |
           python -m py_compile mobile/main.py mobile/mobile_core.py
           PYTHONPATH=.:mobile python -m unittest discover -s mobile -p test_mobile_core.py -v
+          python - <<'PY'
+          import configparser
+          config = configparser.ConfigParser()
+          config.read("mobile/buildozer.spec")
+          app = config["app"]
+          reqs = {item.strip() for item in app["requirements"].split(",")}
+          assert reqs == {"python3==3.11.14", "hostpython3==3.11.14", "kivy==2.3.1"}, "Unexpected mobile runtime versions"
+          assert app["p4a.branch"] == "v2026.05.09"
+          assert app["android.ndk"] == "28c"
+          assert app["p4a.bootstrap"] == "sdl2"
+          print("Android runtime/recipe/NDK pins verified")
+          PY
   android:
     needs: mobile-core-tests
     runs-on: ubuntu-22.04
@@ -41,8 +56,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y openjdk-17-jdk zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev
-          python -m pip install buildozer==1.5.0 Cython==0.29.34 virtualenv
+          sudo apt-get install -y openjdk-17-jdk zip unzip autoconf automake libtool autopoint gettext pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+          python -m pip install buildozer==1.5.0 Cython==0.29.34 setuptools==80.9.0 virtualenv
           java -version
       - name: Stage mobile source with the unchanged desktop protocol
         run: |
@@ -60,8 +75,28 @@ jobs:
           else
             rc=$?
             echo "Buildozer failed with exit code $rc"
-            grep -Ein 'fatal error:|(^|[[:space:]])error:|^ERROR|Exception:|Traceback|FAILURE:|What went wrong|No matching distribution|Could not|not found|Command failed' ../android-build.log | tail -n 50 || true
-            tail -n 100 ../android-build.log
+            python - <<'PY'
+          import re
+          from pathlib import Path
+          # Ignore Buildozer's full runner-environment dump; preserve actual
+          # tracebacks, compiler context and exception messages.
+          lines = Path("../android-build.log").read_text(errors="replace").splitlines()
+          lines = [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in lines]
+          stop = next((i for i, line in enumerate(lines) if line.startswith("# ENVIRONMENT:")), len(lines))
+          lines = lines[:stop]
+          pattern = re.compile(r"Traceback|Error compiling Cython|fatal error:|No matching distribution|(^|\s)error:|\b\w+(Error|Exception):|FAILURE:|What went wrong", re.I)
+          hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+          # Keep early dependency errors and the final build exception, not
+          # just repetitive generated-source warnings.
+          selected = hits[:12] + hits[-20:]
+          context = {j for i in selected for j in range(max(0, i-3), min(len(lines), i+16))}
+          print("Diagnostic context:")
+          for j in sorted(context)[-400:]:
+              print(f"{j+1}: {lines[j]}")
+          print("Final compiler output:")
+          for line in lines[-100:]:
+              print(line)
+          PY
             echo "::error title=Android packaging failed::Buildozer exited with code $rc. See diagnostic tail in this step."
             exit "$rc"
           fi
@@ -71,6 +106,9 @@ jobs:
           apk="$(find mobile-stage/bin -name '*.apk' -type f -print -quit)"
           test -n "$apk"
           unzip -tq "$apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
+          test -n "$signer"
+          "$signer" verify --verbose "$apk"
           cp "$apk" out/M9XDT-AmpSuite-v4.8.3-Android-Preview.apk
           (cd out && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
@@ -80,7 +118,9 @@ jobs:
           if-no-files-found: error
   ios:
     needs: mobile-core-tests
-    runs-on: macos-15
+    # Avoid the recurring Apple Silicon runner queue; Xcode on Intel can
+    # cross-compile the arm64 iPhoneOS target.
+    runs-on: macos-15-intel
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
@@ -163,6 +203,8 @@ jobs:
               raise RuntimeError(f"App executable missing: {binary}")
           print("Validated unsigned iPhoneOS application:", app)
           PY
+          binary="$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$app/Info.plist")"
+          xcrun lipo -verify_arch arm64 "$app/$binary"
           mkdir -p Payload
           ditto "$app" "Payload/AmpSuite.app"
           zip -qry out/M9XDT-AmpSuite-v4.8.3-iOS-Unsigned.ipa Payload
