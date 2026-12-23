@@ -1,6 +1,8 @@
-# Legacy / multi-model experimental build
+# M9XDT AmpSuite v4.8.4 — Multi-model prerelease
 
-This branch is based on v4.8.3, not a replacement for the stable release.
+[Download the Windows x64 prerelease](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.4)
+
+This prerelease is based on the stable v4.8.3 Windows release. Hardware verification of the new legacy and Taurus protocols is outstanding. The stable v4.8.3 release remains available.
 
 - **Original Expert 1K-FA:** explicitly select Original 1K-FA RS-232, 9600 baud 8N1. Both documented 35-byte binary status revisions are implemented. Power the amp on manually and use a data-only RS-232 cable with DTR (pin 4) disconnected. Confirm the correct cable against the SPE manuals. Opening a serial adapter can momentarily assert DTR; AmpSuite does not provide remote power-on.
 - **Original 1K-FA controls in this preview:** monitoring, input, antenna, band, power-level, display and Standby / Operate keys. Commands require fresh validated RX/home status. No automatic tuner, manual L/C, remote OFF, backlight, LCD mirror or menu controls on the legacy protocol until equivalent model-specific checks are verified on hardware. SWR is available in Standby TX only; in Operate the corresponding protocol word is gain, not ATU SWR. Standby power is exciter drive. Legacy temperature is normalized to Celsius.
@@ -15,11 +17,9 @@ All new coverage is synthetic; no live hardware was connected. Use the original 
 
 ---
 
-# M9XDT AmpSuite 4.8.3
+## Existing dashboard features
 
-Windows x64 · 22 December 2026 · Craig Magee, M9XDT
-
-[Download AmpSuite v4.8.3 for Windows x64](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/download/v4.8.3/M9XDT-AmpSuite-v4.8.3-Windows-x64.zip) · [Release notes and checksum](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.3)
+Windows x64 · Craig Magee, M9XDT
 
 RF Output spans two columns in both the analogue and segmented layouts. ATU SWR sits at the top right. PA voltage, PA current and temperature share the lower row. The dashboard shows only the SWR reported at the tuner input. It makes no estimate of antenna or feedline SWR.
 
@@ -31,7 +31,7 @@ The portable executable is unsigned and includes Python, Tk, Pillow and pySerial
 
 ## Set up CAT or antenna assignments on a 2K-FA
 
-1. Close SPE Term and older AmpSuite windows. Extract the ZIP to a new folder and run **M9XDT-AmpSuite-v4.8.3.exe**. Click the intro to skip it.
+1. Close SPE Term and older AmpSuite windows. Extract the ZIP to a new folder and run **M9XDT-AmpSuite-v4.8.4.exe**. Click the intro to skip it.
 2. Leave the radio in receive and the amp in standby. Choose **App settings → Connection → USB / serial**, select the amp’s COM port, press **Done** and **Connect**. F10 also opens the app navigation.
 3. Check that **2K-FA**, **Standby**, **RX** and the intended **INPUT** agree with the amplifier. Check the warning and alarm fields. The setup keys require both fields to show N.
 4. Open **Amp menu**. This reads the display without sending a setup key. Compare the screen with your amplifier before making a change. If it is missing or differs, watch the physical display and tick **I’m watching the amp’s own LCD**. If you cannot see either display reliably, stop.
