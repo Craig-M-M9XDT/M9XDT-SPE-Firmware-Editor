@@ -14,7 +14,7 @@ from legacy_editor import add_legacy_tab
 from startup import Intro
 
 
-TITLE = "M9XDT AmpSuite v4.8.3"
+TITLE = "M9XDT AmpSuite v4.8.3 Legacy Preview"
 COPYRIGHT = "Copyright © 2026 Craig Magee (M9XDT). All rights reserved."
 PAYPAL = "https://paypal.me/CraigM9XDT"
 SPE_SUPPORT = "https://www.spetlc.com/en/download-3kfa-uk.html"
@@ -110,7 +110,7 @@ def app(*, smoke_test=False, skip_intro=False):
                     font=ui_font(8, semibold=True), padding=(0, 1))
 
     install_rounded_styles(root, style)
-    shell = AppShell(root, "AmpSuite v4.8.3")
+    shell = AppShell(root, "AmpSuite v4.8.3 Legacy Preview")
     notebook = shell.deck
     monitor = Monitor(notebook)
     editor = add_legacy_tab(notebook, local_only=True, on_image=monitor.set_image)
@@ -196,3 +196,4 @@ if __name__ == "__main__":
     parser.add_argument("--no-intro", action="store_true", help="Open the front panel immediately")
     args = parser.parse_args()
     app(smoke_test=args.gui_smoke_test, skip_intro=args.no_intro)
+
