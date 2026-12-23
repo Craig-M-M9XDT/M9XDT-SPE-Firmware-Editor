@@ -1,0 +1,89 @@
+"""Synthetic tests derived from the SPE published 1K-FA protocol specifications."""
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+from amp_connection import Endpoint, open_endpoint, parse_status, control_allowed, read_status, perform_control
+from legacy_protocol import LegacyPort, parse_legacy_status, LEGACY_STATUS_REQUEST
+from test_live_amp import EXAMPLE, frame
+from analogue_meters import meter_readings
+
+def packet(revision=0x80, flags=0x16, context=1, bandinput=0x40, antcat=0x00, swr_gain=167, temp=42, watts=10595):
+    b = bytearray(35)
+    b[:7] = bytes((0xaa,0xaa,0xaa,30,revision,flags,context))
+    b[18]=bandinput
+    b[22]=antcat
+    for pos, n in ((23,swr_gain),(26,watts),(28,123),(30,425),(32,360)):
+        b[pos:pos+2]=n.to_bytes(2,'little')
+    b[25]=temp
+    b[34]=sum(b[4:34])&255
+    return bytes(b)
+
+class SerialFake:
+    def __init__(self, responses):
+        self.responses=list(responses)
+        self.out=[]
+        self.buf=bytearray()
+    def reset_input_buffer(self):
+        self.buf.clear()
+    def write(self,data):
+        self.out.append(data)
+        self.buf.extend(self.responses.pop(0))
+        return len(data)
+    def read(self,n):
+        chunk=self.buf[:n]
+        del self.buf[:n]
+        return bytes(chunk)
+    def close(self): pass
+
+class LegacyTests(unittest.TestCase):
+    def test_v1_operate_values(self):
+        s=parse_legacy_status(packet())
+        self.assertEqual(s[:8],('1K-FA','Operate','TX','04','1059.5','H','1','1'))
+        self.assertEqual(s[10],'—') # gain is not SWR
+        self.assertEqual(s[12:15],('42.5','36.0','42'))
+        self.assertEqual(s[15],'N / N')
+    def test_v2_standby_values_and_fahrenheit(self):
+        s=parse_legacy_status(packet(revision=0xa1,flags=4,context=0,swr_gain=123,temp=104,watts=185))
+        self.assertEqual(s[1:6],('Standby','TX','04','18.5','L'))
+        self.assertEqual(s[10],'1.23')
+        self.assertEqual(s[14],'40')
+        gauges=meter_readings(s)
+        self.assertEqual(gauges[0].title,'RF DRIVE')
+        self.assertEqual(gauges[0].ticks[-1],200)
+        self.assertEqual(gauges[1].title,'SWR (STANDBY)')
+    def test_rev1_protection_rev2_temperature_distinction(self):
+        self.assertNotEqual(parse_legacy_status(packet(flags=0x80,context=0))[15],'N / N')
+        self.assertEqual(parse_legacy_status(packet(revision=0xa0,flags=0x80,context=0))[15],'N / N')
+    def test_bad_frames(self):
+        for p in (packet()[:-1],packet(revision=0x81),packet(bandinput=0xff),packet(antcat=0x0f),packet()[:-1]+b'\x00'):
+            with self.assertRaises(ValueError): parse_legacy_status(p)
+    def test_legacy_endpoint_defaults(self):
+        import sys
+        module=Mock()
+        with patch.dict(sys.modules,{'serial':module}):
+            port=open_endpoint(Endpoint('LEGACY','COM7'))
+        self.assertIsInstance(port,LegacyPort)
+        module.Serial.assert_called_once_with(baudrate=9600,timeout=.08,write_timeout=.3)
+        self.assertFalse(module.Serial.return_value.dtr)
+        self.assertFalse(module.Serial.return_value.rts)
+    def test_poll_then_one_command(self):
+        raw=SerialFake([packet(flags=0x10,context=0),packet(flags=0x12,context=1)])
+        port=LegacyPort(raw)
+        status,note=perform_control(port,'operate',threading.Event(),time.monotonic()+3,model='1K-FA')
+        self.assertEqual(status[1],'Operate')
+        self.assertEqual(raw.out,[LEGACY_STATUS_REQUEST,bytes.fromhex('55 55 55 02 10 1c 2c')])
+    def test_tx_alarm_menu_tune_block_and_expired(self):
+        for flags,context in ((4,0),(8,0),(0,7),(1,0)):
+            raw=SerialFake([packet(flags=flags,context=context)])
+            status,note=perform_control(LegacyPort(raw),'operate',threading.Event(),time.monotonic()+3,model='1K-FA')
+            self.assertEqual(raw.out,[LEGACY_STATUS_REQUEST])
+        raw=SerialFake([packet(flags=0,context=0)])
+        perform_control(LegacyPort(raw),'operate',threading.Event(),time.monotonic()-1,model='1K-FA')
+        self.assertEqual(raw.out,[LEGACY_STATUS_REQUEST])
+    def test_taurus_status(self):
+        for key,model in ((b'15T','1.5K-Taurus'),(b'10T','1.0K-Taurus'),(b'10K','1.0K-Taurus')):
+            s=parse_status(frame(EXAMPLE.replace(b'20K',key)))
+            self.assertEqual(s[0],model)
+            if key!=b'15T': self.assertFalse(control_allowed('operate',s))
+if __name__=='__main__': unittest.main()
