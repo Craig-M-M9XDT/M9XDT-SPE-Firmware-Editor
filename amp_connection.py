@@ -8,6 +8,7 @@ import ipaddress
 import select
 import socket
 import time
+from legacy_protocol import LegacyPort, LEGACY_MODEL, allowed as legacy_allowed
 
 REQUEST = bytes.fromhex("55 55 55 01 90 90")
 HEADER = bytes.fromhex("AA AA AA 43")
@@ -15,7 +16,8 @@ LCD_REQUEST = bytes.fromhex("55 55 55 01 80 80")
 LCD_HEADER = bytes.fromhex("AA AA AA 6A 01 95 FE")
 BACKLIGHT_KEYS = {"light_on": 0x82, "light_off": 0x83}
 MENU_KEYS = {"cat": 0x0E, "left": 0x0F, "right": 0x10, "set": 0x11}
-MODELS = {"13K": "1.3K-FA", "15K": "1.5K-FA", "20K": "2K-FA"}
+MODELS = {"13K": "1.3K-FA", "15K": "1.5K-FA", "20K": "2K-FA",
+          "15T": "1.5K-Taurus", "10T": "1.0K-Taurus", "10K": "1.0K-Taurus"}
 ATU = {"a": "Enabled", "b": "Bypass", "t": "Tunable"}
 EMPTY = "—"
 LAN_PORT = 7388
@@ -41,6 +43,7 @@ class Endpoint:
     @property
     def label(self):
         return (f"LAN {self.address}:{LAN_PORT}" if self.transport == "LAN"
+                else f"Original 1K-FA RS-232 {self.address}" if self.transport == "LEGACY"
                 else f"USB / serial {self.address}")
 
 
@@ -88,14 +91,15 @@ class LanPort:
 def open_endpoint(endpoint):
     if endpoint.transport == "LAN":
         return LanPort(endpoint.address)
-    if endpoint.transport != "USB":
+    if endpoint.transport not in ("USB", "LEGACY"):
         raise ValueError("Unknown connection type")
     import serial
-    port = serial.Serial(baudrate=115200, timeout=.08, write_timeout=.3)
+    port = serial.Serial(baudrate=9600 if endpoint.transport == "LEGACY" else 115200,
+                         timeout=.08, write_timeout=.3)
     port.dtr = port.rts = False
     port.port = endpoint.address
     port.open()
-    return port
+    return LegacyPort(port) if endpoint.transport == "LEGACY" else port
 
 
 def parse_status(packet):
@@ -189,12 +193,16 @@ def parse_lcd(packet):
 
 
 def read_lcd(port):
+    if isinstance(port, LegacyPort):
+        raise ValueError("Original 1K-FA uses a different display protocol")
     port.reset_input_buffer()
     write_frame(port, LCD_REQUEST)
     return parse_lcd(read_frame(port, LCD_HEADER, 371, timeout=.35))
 
 
 def read_status(port):
+    if isinstance(port, LegacyPort):
+        return port.status()
     port.reset_input_buffer()
     write_frame(port, REQUEST)
     data = bytearray()
@@ -229,6 +237,8 @@ def panel_tune_case(status):
 def tune_block_reason(status, *, offer_standby=False, panel_key=False):
     if not status:
         return "Connect to the amp"
+    if status[0] in (LEGACY_MODEL, "1.0K-Taurus"):
+        return "TUNE requires model-specific hardware verification"
     if status[2] != "RX":
         return "Return to RX"
     if status[-1] != "N / N":
@@ -260,6 +270,10 @@ def normal_display(screen):
 
 
 def control_allowed(action, status, *, panel_key=False):
+    if status and status[0] == LEGACY_MODEL:
+        return legacy_allowed(action, status)
+    if status and status[0] == "1.0K-Taurus":
+        return False  # Candidate model identifiers require a real capture first.
     if action not in COMMANDS or not status or status[2] != "RX":
         return False
     if action == "standby":
@@ -300,6 +314,9 @@ def _press_once(port, action):
 def perform_control(port, action, stop, expires, *, cancelled=None, model=None, expected_tune=None,
                     standby_first=False, check_home=False, panel_key=False, on_tune_ack=None):
     """Read fresh status before each authorised front-panel key."""
+    if isinstance(port, LegacyPort):
+        return port.control(action, stop, expires, cancelled=cancelled, model=model,
+                            expected_tune=expected_tune)
     def expired():
         return stop.is_set() or time.monotonic() > expires or (cancelled and cancelled.is_set())
 
@@ -404,3 +421,4 @@ def perform_control(port, action, stop, expires, *, cancelled=None, model=None, 
     if action in ("standby", "operate") and result[1].lower() != action:
         return result, "Acknowledged; requested mode not confirmed"
     return result, "Acknowledged • status refreshed"
+
