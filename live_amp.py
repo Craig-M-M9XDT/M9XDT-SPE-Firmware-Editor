@@ -17,7 +17,7 @@ from meter_samples import MeterSamples
 from amp_menu import AmpMenu
 from meter_appearance import (AppearanceDialog, Wallpaper, load_appearance, FRAME_RATES, RETURN_TIMES, RF_MODES, TEMP_SCALES,
                               save_appearance)
-from amp_connection import (BACKLIGHT_KEYS, EMPTY, Endpoint, lan_address, normal_display, panel_tune_case,
+from amp_connection import (BACKLIGHT_KEYS, EMPTY, Endpoint, LEGACY_MODEL, lan_address, normal_display, panel_tune_case,
                             read_lcd, tune_context, tune_block_reason, open_endpoint, read_status,
                             perform_control, control_allowed)
 
@@ -203,6 +203,7 @@ class Monitor:
         face.pack(fill="x")
         # Keep indices aligned with the wire data, including the unused field 11.
         self.values = {}
+        self.readout_titles = {}
         for i, title in enumerate(("EXPERT", "MODE", "RX / TX", "BAND ID", "OUT W", "LEVEL",
                                    "INPUT", "TX ANT", "BANK", "ATU", "ATU SWR", None,
                                    "PA V", "PA A", "TEMP", "WARN / ALARM")):
@@ -211,8 +212,8 @@ class Monitor:
             col, row = i % 8, i // 8
             span = 2 if i == 10 else 1
             face.columnconfigure(col, weight=1, uniform="readout")
-            ttk.Label(face, text=title, anchor="center", style="Meter.TLabel").grid(
-                row=row*2, column=col, columnspan=span, sticky="ew", pady=(5, 0))
+            self.readout_titles[i] = ttk.Label(face, text=title, anchor="center", style="Meter.TLabel")
+            self.readout_titles[i].grid(row=row*2, column=col, columnspan=span, sticky="ew", pady=(5, 0))
             value = ttk.Label(face, text=EMPTY, width=1, anchor="center", style="Value.TLabel")
             value.grid(row=row*2+1, column=col, columnspan=span, sticky="ew", pady=(0, 5))
             self.values[i] = value
@@ -266,8 +267,8 @@ class Monitor:
         fields = self.connection_tab
         fields.columnconfigure(1, weight=1)
         ttk.Label(fields, text="Connection type").grid(row=0, column=0, sticky="w", padx=(0, 18), pady=8)
-        self.transport = ttk.Combobox(fields, values=("USB / serial", "SPE LAN-UNIT"),
-                                      state="readonly", width=22)
+        self.transport = ttk.Combobox(fields, values=("USB / serial", "Original 1K-FA RS-232", "SPE LAN-UNIT"),
+                                      state="readonly", width=28)
         self.transport.set("USB / serial")
         self.transport.grid(row=0, column=1, sticky="w", pady=8)
         self.transport.bind("<<ComboboxSelected>>", self.transport_changed)
@@ -428,7 +429,8 @@ class Monitor:
     def open_menu(self):
         if self.menu is not None:
             self.menu.lift()
-        elif self.latest and "amp" in self.feeds and not self.pending:
+        elif (self.latest and self.latest[0] not in (LEGACY_MODEL, "1.0K-Taurus")
+              and "amp" in self.feeds and not self.pending):
             self.menu = AmpMenu(self)
             self.refresh_controls()
 
@@ -552,7 +554,10 @@ class Monitor:
             self.port.grid()
             serial_label, serial_hint = serial_field()
             self.endpoint_label.configure(text=serial_label)
-            self.connection_hint.configure(text=serial_hint)
+            if self.transport.get() == "Original 1K-FA RS-232":
+                self.connection_hint.configure(text="Original 1K-FA only: 9600 baud, 8N1. Use a data-only RS-232 cable with DTR (pin 4) disconnected. Turn the amplifier on manually. First and later legacy series use different binary status codes; AmpSuite checks both.")
+            else:
+                self.connection_hint.configure(text=serial_hint)
             self.browser.grid_remove()
         self.refresh_vendor_buttons()
 
@@ -622,7 +627,14 @@ class Monitor:
                 device = self.port.get().strip()
                 if not device:
                     raise ValueError("Select a USB / serial port first")
-                endpoint = Endpoint("USB", device)
+                legacy = self.transport.get() == "Original 1K-FA RS-232"
+                if legacy and not messagebox.askyesno("Original 1K-FA • experimental",
+                        "Confirm the connected amplifier is an original 1K-FA, manually powered on and in Standby RX. "
+                        "Use a data-only RS-232 cable with its DTR (pin 4) disconnected. DTR can control power. "
+                        "Some serial adapters assert it when opened. Close Expert Console first.\n\n"
+                        "Connect for monitoring and limited basic controls?", parent=self.panel, default="no"):
+                    return
+                endpoint = Endpoint("LEGACY" if legacy else "USB", device)
         except ValueError as exc:
             self.status.configure(text="Connection setup required")
             self.connection_error.configure(text=str(exc))
@@ -669,10 +681,13 @@ class Monitor:
             else:
                 hint = "TUNE ready"
         self.tune_hint.configure(text=hint, foreground="#4DD87A" if hint == "TUNE ready" else "#FFB84D")
-        self.menu_button.state(["!disabled"] if ready else ["disabled"])
-        self.backlight_menu.state(["!disabled"] if ready and self.latest[2] == "RX" else ["disabled"])
+        restricted = bool(self.latest and self.latest[0] in (LEGACY_MODEL, "1.0K-Taurus"))
+        self.menu_button.state(["!disabled"] if ready and not restricted else ["disabled"])
+        self.backlight_menu.state(["!disabled"] if ready and not restricted and self.latest[2] == "RX" else ["disabled"])
         if not self.latest or "amp" not in self.feeds:
             light = "Connect in RX to control the amplifier LCD."
+        elif restricted:
+            light = "LCD and TUNE controls require model-specific hardware validation."
         elif self.latest[2] != "RX":
             light = "Return to RX to control the amplifier LCD."
         elif self.pending in BACKLIGHT_KEYS:
@@ -687,7 +702,7 @@ class Monitor:
         for action, button in self.controls.items():
             if action == "tune":
                 # This opens a checked workflow. Only the worker can send the key.
-                enabled = ready and self.latest[2] == "RX" and not self.tune_lit
+                enabled = ready and not restricted and self.latest[2] == "RX" and not self.tune_lit
             else:
                 enabled = (ready and (self.menu is None or action in MENU_INDEPENDENT)
                            and control_allowed(action, self.latest))
@@ -943,8 +958,14 @@ class Monitor:
         self.refresh_controls()
         self.model = data[0] if data else ""
         self.refresh_meters()
+        legacy = bool(data and data[0] == LEGACY_MODEL)
+        self.readout_titles[4].configure(text="DRIVE W" if legacy and data[1]=="Standby" else "OUT W")
+        self.readout_titles[10].configure(text="SWR (STBY)" if legacy else "ATU SWR")
+        self.readout_titles[14].configure(text="TEMP °C" if legacy else "TEMP")
         for i, label in self.values.items():
             val = data[i] if data else EMPTY
+            if i == 5 and legacy:
+                val = {"H": "FULL", "L": "HALF"}.get(val,val)
             if i == 5 and data and data[0] == "2K-FA":
                 val = {"H": "MAX", "M": "MID", "L": "LOW"}.get(val, val)
             if i == 7 and panel_tune_case(data):
@@ -1023,3 +1044,4 @@ class Monitor:
                 self.panel.after_cancel(self.timer)
             for feed in self.feeds.values():
                 feed["stop"].set()
+
