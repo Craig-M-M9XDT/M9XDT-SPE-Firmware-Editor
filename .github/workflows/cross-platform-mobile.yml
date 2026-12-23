@@ -25,6 +25,7 @@ jobs:
         run: |
           python -m py_compile mobile/main.py mobile/mobile_core.py
           PYTHONPATH=.:mobile python -m unittest discover -s mobile -p test_mobile_core.py -v
+          PYTHONPATH=.:mobile python -m unittest discover -s mobile -p test_mobile_packaging.py -v
           python - <<'PY'
           import configparser
           config = configparser.ConfigParser()
@@ -63,6 +64,21 @@ jobs:
         run: |
           mkdir -p mobile-stage out
           cp mobile/main.py mobile/mobile_core.py mobile/buildozer.spec amp_connection.py mobile-stage/
+      - name: Prepare isolated pinned python-for-android installer
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v2026.05.09 https://github.com/kivy/python-for-android.git p4a-pinned
+          test "$(git -C p4a-pinned rev-parse HEAD)" = "58d21141f17c889bf8585f5665921d72028f8831"
+          python mobile/patch_p4a_venv.py p4a-pinned
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("mobile-stage/buildozer.spec")
+          content = p.read_text()
+          marker = "p4a.branch = v2026.05.09"
+          if content.count(marker) != 1:
+              raise RuntimeError("Unexpected p4a source specification")
+          p.write_text(content.replace(marker, marker + "\np4a.source_dir = " + str(Path("p4a-pinned").resolve())))
+          PY
       - name: Build debug-signed APK
         working-directory: mobile-stage
         shell: bash
@@ -141,7 +157,14 @@ jobs:
           cp mobile/main.py mobile/mobile_core.py amp_connection.py mobile-stage/
       - name: Compile Kivy distribution and generate Xcode project
         run: |
-          toolchain build kivy
+          set -euo pipefail
+          if toolchain build kivy > ios-toolchain.log 2>&1; then
+            tail -n 35 ios-toolchain.log
+          else
+            rc=$?
+            tail -n 160 ios-toolchain.log
+            exit "$rc"
+          fi
           toolchain create AmpSuite "$PWD/mobile-stage"
       - name: Configure local-network permission and build unsigned device app
         run: |
@@ -177,38 +200,36 @@ jobs:
           Path("ios-app-path.txt").write_text(str(app) + "\n")
           print("Application target:", app)
           PY
-          xcodebuild "${args[@]}" build
-      - name: Package unsigned IPA for later signing
+          if xcodebuild "${args[@]}" build > ios-xcode.log 2>&1; then
+            tail -n 40 ios-xcode.log
+          else
+            rc=$?
+            tail -n 160 ios-xcode.log
+            exit "$rc"
+          fi
+      - name: Preserve compiled unsigned iPhoneOS app
         run: |
           set -euo pipefail
           app="$(cat ios-app-path.txt)"
           if [[ ! -d "$app" ]]; then
-            echo "::error title=iOS product missing::Xcode's resolved application product directory was not found."
+            echo "::error title=iOS product missing::Xcode's resolved app directory was not found."
             find ios-derived/Build/Products -maxdepth 4 -name '*.app' -type d -print || true
             exit 1
           fi
-          python - "$app" <<'PY'
-          from pathlib import Path
-          import plistlib, sys
-          app = Path(sys.argv[1])
-          p = plistlib.loads((app / "Info.plist").read_bytes())
-          if not p.get("NSLocalNetworkUsageDescription"):
-              raise RuntimeError("Built app is missing its local network permission description")
-          if p.get("CFBundleIdentifier") != "uk.m9xdt.ampsuite":
-              raise RuntimeError(f"Incorrect bundle ID: {p.get('CFBundleIdentifier')!r}")
-          if "iPhoneOS" not in p.get("CFBundleSupportedPlatforms", []):
-              raise RuntimeError(f"Not an iPhoneOS device build: {p.get('CFBundleSupportedPlatforms')!r}")
-          binary = app / p["CFBundleExecutable"]
-          if not binary.is_file():
-              raise RuntimeError(f"App executable missing: {binary}")
-          print("Validated unsigned iPhoneOS application:", app)
-          PY
-          binary="$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$app/Info.plist")"
-          xcrun lipo -verify_arch arm64 "$app/$binary"
-          mkdir -p Payload
-          ditto "$app" "Payload/AmpSuite.app"
-          zip -qry out/M9XDT-AmpSuite-v4.8.3-iOS-Unsigned.ipa Payload
-          unzip -tq out/*.ipa
+          mkdir -p ios-intermediate
+          tar -czf ios-intermediate/AmpSuite-unsigned-app.tar.gz -C "$(dirname "$app")" "$(basename "$app")"
+          tar -tzf ios-intermediate/AmpSuite-unsigned-app.tar.gz > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmpSuite-v4.8.3-iOS-Compiled-Unsigned-App
+          path: ios-intermediate/AmpSuite-unsigned-app.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+      - name: Package unsigned IPA for later signing
+        run: |
+          set -euo pipefail
+          app="$(cat ios-app-path.txt)"
+          python -u mobile/package_ios.py "$app" out/M9XDT-AmpSuite-v4.8.3-iOS-Unsigned.ipa
           (cd out && shasum -a 256 *.ipa > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
