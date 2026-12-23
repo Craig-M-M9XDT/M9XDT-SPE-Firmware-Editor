@@ -63,9 +63,18 @@ RF_SCALES_2K = {
 def rf_reading(status, watts, title="RF OUTPUT", missing="No reading"):
     """Choose the face from the reported power level, independently of RF mode."""
     model = status[0] if status else ""
+    if model == "1K-FA":
+        if status[1] == "Standby":
+            return make_reading(title.replace("OUTPUT", "DRIVE"), (0,50,100,150,200),
+                                watts, "W", 1, missing=missing)
+        maximum = 1200 if status[5] == "H" else 600
+        return make_reading(title, tuple(maximum*i//4 for i in range(5)),
+                            watts, "W", 1, missing=missing)
+    if model == "1.0K-Taurus":
+        return make_reading(title, (0,250,500,750,1000), watts, "W", missing=missing)
     if model == "2K-FA" and status[5] in RF_SCALES_2K:
         return make_reading(title, RF_SCALES_2K[status[5]], watts, "W", missing=missing)
-    ticks = (0, .5, 1, 1.5) if model in ("1.3K-FA", "1.5K-FA") else (0, .5, 1, 1.5, 2)
+    ticks = (0, .5, 1, 1.5) if model in ("1.3K-FA", "1.5K-FA", "1.5K-Taurus") else (0, .5, 1, 1.5, 2)
     value = number(watts)
     return make_reading(title, ticks, value/1000 if value is not None else None, "kW", 3, missing=missing)
 
@@ -81,6 +90,9 @@ def meter_readings(status, temperature_scale="As reported"):
         temp_ticks, temp_unit = (0, 50, 100, 150, 200, 250), "°F"
     else:
         temp_ticks, temp_unit = (0, 50, 100, 150, 200), "°"
+    legacy = bool(status and status[0] == "1K-FA")
+    if legacy:
+        temp_ticks, temp_unit = (0,25,50,75,100), "°C"
     temperature = status[14] if status else None
     voltage = number(status[12]) if status else None
     current = number(status[13]) if status else None
@@ -91,7 +103,7 @@ def meter_readings(status, temperature_scale="As reported"):
         current = current if current else None
     return (
         rf_reading(status, status[4] if status else None, missing=unavailable),
-        make_reading("ATU SWR", (1, 2, 3, 4, 5), status[10] if tx else None,
+        make_reading("SWR (STANDBY)" if legacy else "ATU SWR", (1, 2, 3, 4, 5), status[10] if tx else None,
                      "", 2, missing=no_rf, minimum=1),
         make_reading("PA VOLTAGE", (0, 15, 30, 45, 60), voltage,
                      "V", 1, missing=no_rf),
@@ -309,3 +321,4 @@ class AnalogueMeter(tk.Canvas):
         self.create_text(w/2,h-21,text=reading.readout,fill=self.accent if reading.value is not None else MUTED,
                          font=ui_font(13, mono=True, bold=True), tags="readout")
         self._paint()
+
