@@ -1,3 +1,20 @@
+# Legacy / multi-model experimental build
+
+This branch is based on v4.8.3, not a replacement for the stable release.
+
+- **Original Expert 1K-FA:** explicitly select Original 1K-FA RS-232, 9600 baud 8N1. Both documented 35-byte binary status revisions are implemented. Power the amp on manually and use a data-only RS-232 cable with DTR (pin 4) disconnected. Confirm the correct cable against the SPE manuals. Opening a serial adapter can momentarily assert DTR; AmpSuite does not provide remote power-on.
+- **Original 1K-FA controls in this preview:** monitoring, input, antenna, band, power-level, display and Standby / Operate keys. Commands require fresh validated RX/home status. No automatic tuner, manual L/C, remote OFF, backlight, LCD mirror or menu controls on the legacy protocol until equivalent model-specific checks are verified on hardware. SWR is available in Standby TX only; in Operate the corresponding protocol word is gain, not ATU SWR. Standby power is exciter drive. Legacy temperature is normalized to Celsius.
+- **1.3K-FA, 1.5K-FA and 2K-FA:** unchanged modern USB / RS-232 or compatible LAN-UNIT operation.
+- **1.5K-Taurus:** new 15T status ID, compatible modern protocol; physical test still required.
+- **1.0K-Taurus:** experimental recognition of candidate 10T / 10K IDs in an otherwise checksum-valid modern status frame. Monitoring only until a real status capture establishes the model and layout. These candidate IDs are not yet manufacturer-confirmed.
+- No vendor executables or captured hardware frames are distributed.
+
+References: [SPE original first-series protocol](https://www.spetlc.com/images/download/1K-FA/Expert-Protocol-EN.pdf), [SPE original later-series protocol](https://www.spetlc.com/images/download/1K-FA/EXPERT_Protocol_2.pdf), [SPE modern programmer guide](https://www.spetlc.com/images/download/SPE_Application_Programmers_Guide.pdf), [documented Taurus ID clarification](https://g0rvm.uk/spe-expert-amplifiers-programmers-guide/).
+
+All new coverage is synthetic; no live hardware was connected. Use the original physical controls for unverified functions. Keep the radio in receive during connection and control testing.
+
+---
+
 # M9XDT AmpSuite 4.8.3
 
 Windows x64 · 22 December 2026 · Craig Magee, M9XDT
@@ -104,3 +121,4 @@ Use 64-bit Python 3.12 with Tk on Windows. Run **Build_Editor_Windows.cmd** from
 Use at your own risk. The editor is provided without warranty. To the extent permitted by law, the creator accepts no liability for loss or damage arising from its use. Nothing in this notice excludes liability that cannot lawfully be excluded.
 
 Copyright © 2026 Craig Magee (M9XDT). All rights reserved in the original M9XDT application and branding. This is an independent project. SPE firmware, software and marks belong to their respective owners. See [LICENSE](LICENSE).
+
