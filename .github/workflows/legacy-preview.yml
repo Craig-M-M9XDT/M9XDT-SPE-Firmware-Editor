@@ -1,0 +1,42 @@
+name: AmpSuite legacy multi-model Windows preview
+on:
+  push:
+    branches: ['build/ampsuite-legacy-multi-model']
+    paths: ['.github/workflows/legacy-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-preview:
+    if: github.ref == 'refs/heads/build/ampsuite-legacy-multi-model'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: python -m pip install pyserial==3.5 pillow==13.0.0 pyinstaller==6.11.1
+      - name: Run test suite
+        run: python -m unittest discover -v
+      - name: Build distinct Windows preview
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name M9XDT-AmpSuite-v4.8.3-Legacy-Preview --hidden-import PIL.WebPImagePlugin --add-data "assets;assets" --add-data "firmware_index.json;." spe_firmware_editor.py
+      - name: Verify built executable and UI startup
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "dist/M9XDT-AmpSuite-v4.8.3-Legacy-Preview.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--gui-smoke-test" -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw "UI smoke test timed out" }
+          if ($p.ExitCode -ne 0) { throw "UI smoke test exited $($p.ExitCode)" }
+          New-Item -ItemType Directory -Path out -Force | Out-Null
+          Copy-Item $exe out/
+          Copy-Item README.md out/
+          (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower() + "  M9XDT-AmpSuite-v4.8.3-Legacy-Preview.exe" | Set-Content out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmpSuite-v4.8.3-Legacy-Multi-Model-Windows-x64
+          path: out/*
+          if-no-files-found: error
