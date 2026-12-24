@@ -595,7 +595,7 @@ class Monitor:
             return
         path = filedialog.asksaveasfilename(parent=self.settings,
                     title="Save RS-232 diagnostic report",
-                    initialfile="AmpSuite-v4.8.5-RS232.txt",
+                    initialfile="AmpSuite-v5.0-Alpha-RS232.txt",
                     defaultextension=".txt", filetypes=[("Text report", "*.txt")])
         if not path:
             return
@@ -1012,6 +1012,8 @@ class Monitor:
         self.samples.add(data, meter_readings(data, self.temp_scale.get()), stamp)
         self.latest = data
         connected_label = "Connected • legacy stream (monitor only)" if self.legacy_streaming() else "Connected"
+        if self.endpoint and self.endpoint.trace is not None and self.endpoint.trace.protocol_family:
+            connected_label += " • " + self.endpoint.trace.protocol_family
         self.status.configure(text=error or (connected_label if self.endpoint else "Offline"))
         self.refresh_controls()
         self.model = data[0] if data else ""
@@ -1076,7 +1078,8 @@ class Monitor:
                                                 "Amp menu opens SET and navigation keys • use standby RX with no warnings or alarms.")
             elif feed["stamp"] and time.monotonic()-feed["stamp"] > (
                     STARTUP_TIMEOUT if key == "amp" and self.endpoint and self.endpoint.transport == "LEGACY"
-                    and self.latest is None else 3):
+                    and self.latest is None else 1.5 if key == "amp" and self.endpoint
+                    and self.endpoint.transport == "LEGACY" else 3):
                 if key == "amp":
                     if self.endpoint and self.endpoint.trace is not None:
                         self.endpoint.trace.record("ERROR", "Status lost • reconnect manually")

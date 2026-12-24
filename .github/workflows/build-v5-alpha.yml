@@ -1,0 +1,51 @@
+name: AmpSuite v5.0 Alpha 1 Windows CI
+on:
+  push:
+    branches: ['build/ampsuite-v5.0-alpha']
+    paths: ['.github/workflows/build-v5-alpha.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ampsuite-v5-alpha-ci
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/build/ampsuite-v5.0-alpha'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install pinned build dependencies
+        run: python -m pip install pyserial==3.5 pillow==13.0.0 pyinstaller==6.11.1
+      - name: Test full source suite
+        run: python -m unittest discover -v
+      - name: Build Windows x64 v5.0-Alpha1
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name M9XDT-AmpSuite-v5.0-Alpha1 --hidden-import PIL.WebPImagePlugin --add-data "assets;assets" --add-data "firmware_index.json;." spe_firmware_editor.py
+      - name: Verify UI startup and package release
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "dist/M9XDT-AmpSuite-v5.0-Alpha1.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--gui-smoke-test" -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw "UI smoke test timed out" }
+          if ($p.ExitCode -ne 0) { throw "UI smoke test exited $($p.ExitCode)" }
+          New-Item -ItemType Directory -Path out, package -Force | Out-Null
+          Copy-Item $exe package/
+          Copy-Item README.md, RELEASE-5.0-Alpha1.md, LICENSE package/
+          $bin = Get-FileHash -Algorithm SHA256 $exe
+          $bin.Hash.ToLower() + "  M9XDT-AmpSuite-v5.0-Alpha1.exe" | Set-Content package/SHA256SUMS.txt -Encoding ascii
+          Compress-Archive -Path package/* -DestinationPath out/M9XDT-AmpSuite-v5.0-Alpha1-Windows-x64.zip
+          python -c "import zipfile; z=zipfile.ZipFile('out/M9XDT-AmpSuite-v5.0-Alpha1-Windows-x64.zip'); assert z.testzip() is None; assert 'M9XDT-AmpSuite-v5.0-Alpha1.exe' in z.namelist(); print(z.namelist())"
+          $zip = Get-FileHash -Algorithm SHA256 out/M9XDT-AmpSuite-v5.0-Alpha1-Windows-x64.zip
+          $zip.Hash.ToLower() + "  M9XDT-AmpSuite-v5.0-Alpha1-Windows-x64.zip" | Set-Content out/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmpSuite-v5.0-Alpha1-Windows-x64
+          path: out/*
+          if-no-files-found: error

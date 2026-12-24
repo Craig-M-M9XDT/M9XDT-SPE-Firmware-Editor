@@ -8,12 +8,13 @@ from datetime import datetime, timezone
 import platform
 import threading
 import time
+from legacy_wire import Parser, family, cat_report, cat_menu
 
 LEGACY_MODEL = "1K-FA"
 LEGACY_STATUS_REQUEST = bytes.fromhex("55 55 55 01 81 81")
 LEGACY_STREAM_REQUEST = bytes.fromhex("55 55 55 01 80 80")
 HEADER = b"\xaa\xaa\xaa"
-LEGACY_MODES = ("Auto (poll, then stream)", "Poll (RCU OFF)", "Stream (RCU ON)")
+LEGACY_MODES = ("Auto (listen, then poll)", "Poll (RCU OFF)", "Stream (RCU ON)")
 EMPTY = "—"
 # Deliberately limited to ordinary home-page keys pending a hardware test.
 KEYS = {"standby": 0x1c, "operate": 0x1c, "input": 0x28,
@@ -21,7 +22,7 @@ KEYS = {"standby": 0x1c, "operate": 0x1c, "input": 0x28,
         "power": 0x1a, "display": 0x1b}
 POLL_SPACING = .16
 REPLY_TIMEOUT = 1.0
-MAX_STATUS_ATTEMPTS = 2
+PASSIVE_TIMEOUT = .4
 STARTUP_TIMEOUT = 6.0
 
 
@@ -34,6 +35,7 @@ class LegacyTrace:
         self._dropped = 0
         self._started = time.monotonic()
         self.streaming = False
+        self.protocol_family = None
         self.address = address
         self.requested_mode = requested_mode
         self.record("SESSION", f"COM/port={address}; {requested_mode}; 9600 8N1; no flow control; DTR/RTS off requested")
@@ -54,7 +56,7 @@ class LegacyTrace:
             lines = self._initial + list(self._lines)
             dropped = self._dropped
         return "\n".join((
-            "M9XDT AmpSuite v4.8.5 — Original 1K-FA serial diagnostics",
+            "M9XDT AmpSuite v5.0 Alpha — Original 1K-FA serial diagnostics",
             f"Platform: {platform.system()} {platform.release()}; Python {platform.python_version()}",
             f"Port: {self.address}; mode: {self.requested_mode}",
             "Local capture only. TX/RX are hexadecimal bytes; times UTC.",
@@ -76,6 +78,12 @@ def parse_legacy_status(packet):
     rev, flags, screen = packet[4:7]
     band, inp = packet[18] >> 4, packet[18] & 15
     ant = packet[22] & 15
+    out_of_band = rev != 0x80 and bool(inp & 2)
+    if rev != 0x80:
+        if inp & 0x0c:
+            raise ValueError("Unknown original 1K-FA input flags")
+        inp &= 1
+        ant &= 7  # bit 3 is retained in the raw log, not the physical port
     if band > 9 or inp > 1 or ant > 4:
         raise ValueError("Invalid original 1K-FA band/input/antenna")
     def word(offset):
@@ -85,7 +93,8 @@ def parse_legacy_status(packet):
     if rev != 0x80 and not flags & 0x80:
         # Normalize Fahrenheit explicitly to Celsius for legacy telemetry.
         temp = round((temp-32)*5/9)
-    warning = ("PROT" if rev == 0x80 and flags & 0x80 else
+    warning = ("BAND" if out_of_band else
+               "PROT" if rev == 0x80 and flags & 0x80 else
                "BUSY" if tune or screen not in (0, 1, 2) else "N")
     alarm = "ALARM" if flags & 8 else "N"
     swr = word(23)
@@ -125,6 +134,10 @@ class LegacyPort:
         self.last_write = None
         self.streaming = False
         self.established = False
+        self.owns_stream = False
+        self.wire = Parser()
+        self.protocol_family = None
+        self.last_details = None
         self.stop = None
 
     def _log(self, kind, detail):
@@ -136,7 +149,7 @@ class LegacyPort:
 
     def close(self):
         try:
-            if self.streaming:
+            if self.owns_stream:
                 # RCU OFF stops telemetry only. No front-panel key or DTR change.
                 try:
                     self._send(LEGACY_STATUS_REQUEST, closing=True)
@@ -156,79 +169,86 @@ class LegacyPort:
             raise ValueError("Original 1K-FA request cancelled or expired")
         if reset:
             self.serial.reset_input_buffer()
+            self.wire.expire_fragment()
             self._log("BUFFER", "Cleared pending input before request")
         self._log("TX", data.hex(" ").upper())
         if self.serial.write(data) != len(data):
             raise OSError("Incomplete original 1K-FA write")
         self.last_write = time.monotonic()
 
-    def _receive(self, *, status_only=False):
-        buf = bytearray()
+    def _receive(self, *, status_only=False, timeout=None):
         raw = bytearray()
-        deadline = time.monotonic() + REPLY_TIMEOUT
+        received = 0
+        deadline = time.monotonic() + (REPLY_TIMEOUT if timeout is None else timeout)
         problem = "No complete original 1K-FA response"
-        discarded = 0
+        counts = (self.wire.bad_length, self.wire.bad_checksum, self.wire.noise)
         try:
             while time.monotonic() < deadline and not self._cancelled():
-                chunk = self.serial.read(1)
+                # Read available bytes together; a live stream can run faster
+                # than the UI refresh. Keep the latest complete valid status
+                # from the chunk instead of tearing partial frames on each poll.
+                available = getattr(self.serial, "in_waiting", 0)
+                size = min(256, max(1, available)) if isinstance(available, int) else 1
+                chunk = self.serial.read(size)
                 if not chunk:
                     continue
-                if len(raw) < 2048:
-                    raw.extend(chunk[:2048-len(raw)])
-                buf.extend(chunk)
-                while True:
-                    start = buf.find(HEADER)
-                    if start < 0:
-                        discarded += max(0, len(buf)-2)
-                        buf = buf[-2:]
-                        break
-                    if start:
-                        discarded += start
-                        del buf[:start]
-                    if len(buf) < 4:
-                        break
-                    count = buf[3]
-                    if count not in (1, 30):
-                        problem = f"Unexpected original 1K-FA count 0x{count:02X}"
-                        del buf[0]
-                        discarded += 1
-                        continue
-                    length = count + 5
-                    if len(buf) < length:
-                        break
-                    packet = bytes(buf[:length])
-                    if (sum(packet[4:-1]) & 255) != packet[-1]:
-                        problem = "Original 1K-FA reply checksum failed"
-                        self._log("REJECT", problem + ": " + packet.hex(" ").upper())
-                        del buf[0]
-                        discarded += 1
-                        continue
-                    del buf[:length]
-                    if count == 1:
-                        code = packet[4]
+                received += len(chunk)
+                raw.extend(chunk[:max(0, 2048-len(raw))])
+                valid = None
+                for payload in self.wire.feed(chunk):
+                    frame = HEADER + bytes([len(payload)]) + payload + bytes([sum(payload)&255])
+                    if len(payload) == 1:
+                        code = payload[0]
                         self._log("REPLY", f"Short response 0x{code:02X}")
                         if code != 6:
                             raise ValueError({0x15: "Original 1K-FA NAK", 0xff: "Original 1K-FA unknown command"}.get(
                                 code, f"Original 1K-FA unexpected short response 0x{code:02X}"))
                         if status_only:
                             problem = "Original 1K-FA ACK received but no status"
-                            continue
-                    else:
-                        try:
-                            parse_legacy_status(packet)
-                        except ValueError as exc:
-                            problem = str(exc)
-                            self._log("REJECT", problem + ": " + packet.hex(" ").upper())
-                            continue
-                        self._log("STATUS", f"Validated status 0x{packet[4]:02X}, {length} bytes")
-                    return packet
+                        elif valid is None:
+                            valid = frame
+                        continue
+                    try:
+                        parse_legacy_status(frame)
+                    except ValueError as exc:
+                        problem = str(exc)
+                        self._log("REJECT", problem + ": " + frame.hex(" ").upper())
+                        continue
+                    variant = family(payload)
+                    if self.protocol_family is None:
+                        self.protocol_family = variant
+                        if self.trace is not None:
+                            self.trace.protocol_family = variant
+                        self._log("FAMILY", f"Documented original 1K-FA protocol {variant}")
+                    elif variant != self.protocol_family:
+                        raise ValueError("Original 1K-FA protocol family changed; reconnect to identify device")
+                    details = cat_report(payload) or cat_menu(payload)
+                    if details is not None and details != self.last_details:
+                        self._log("CAT", repr(details))
+                        self.last_details = details
+                    self._log("STATUS", f"Validated status 0x{payload[0]:02X}, {len(frame)} bytes")
+                    valid = frame
+                if valid is not None:
+                    return valid
             if self._cancelled():
                 raise ValueError("Original 1K-FA request cancelled")
+            if not received:
+                raise ValueError("No RX bytes — No complete original 1K-FA response")
+            if problem == "No complete original 1K-FA response":
+                if self.wire.bad_checksum > counts[1]:
+                    problem = "Original 1K-FA reply checksum failed"
+                elif self.wire.bad_length > counts[0]:
+                    problem = "Unexpected original 1K-FA packet length"
+                else:
+                    problem = "RX bytes received, but no complete original 1K-FA response"
+            self.wire.expire_fragment()
             raise ValueError(problem)
         finally:
             self._log("RX", raw.hex(" ").upper() if raw else "(no bytes)")
-            if discarded:
-                self._log("RESYNC", f"Discarded {discarded} bytes while seeking a valid frame")
+            after = (self.wire.bad_length, self.wire.bad_checksum, self.wire.noise)
+            delta = tuple(x-y for x,y in zip(after, counts))
+            if any(delta):
+                self._log("RESYNC", f"Bad lengths={delta[0]}, bad checksums={delta[1]}, noise bytes={delta[2]}")
 
     def _exchange(self, data, *, status_only=False, expires=None, cancelled=None):
         # Only discard buffered bytes before a new request; keep all bytes from
@@ -237,13 +257,14 @@ class LegacyPort:
         return self._receive(status_only=status_only)
 
     def _start_stream(self):
-        self._log("MODE", "RCU ON continuous monitoring (front-panel keys disabled)")
+        self._log("MODE", "Explicit RCU ON continuous monitoring (front-panel keys disabled)")
         if self._cancelled():
             raise ValueError("Original 1K-FA request cancelled")
-        self.streaming = True
+        self._send(LEGACY_STREAM_REQUEST, reset=True)
+        self.owns_stream = self.streaming = True
         if self.trace is not None:
             self.trace.streaming = True
-        packet = self._exchange(LEGACY_STREAM_REQUEST, status_only=True)
+        packet = self._receive(status_only=True)
         self.established = True
         return parse_legacy_status(packet)
 
@@ -251,27 +272,30 @@ class LegacyPort:
         if self.streaming:
             if self._cancelled():
                 raise ValueError("Original 1K-FA request cancelled")
-            # Discard old queued telemetry and resynchronise to a fresh frame.
-            # No new TX is needed while RCU is on.
-            self.serial.reset_input_buffer()
+            # Persistent framing preserves partial stream packets.
             return parse_legacy_status(self._receive(status_only=True))
         if self.mode == LEGACY_MODES[2]:
             return self._start_stream()
-        last_error = None
-        attempts = 1 if control_check else MAX_STATUS_ATTEMPTS
-        for attempt in range(attempts):
-            try:
-                packet = self._exchange(LEGACY_STATUS_REQUEST, status_only=True, expires=expires, cancelled=cancelled)
-                self.established = True
-                return parse_legacy_status(packet)
-            except ValueError as exc:
-                last_error = exc
-                self._log("POLL", f"Attempt {attempt+1}/{attempts}: {exc}")
-                if self._cancelled() or (expires is not None and time.monotonic() > expires) or (cancelled is not None and cancelled.is_set()):
-                    raise
         if not self.established and not control_check and self.mode == LEGACY_MODES[0]:
-            return self._start_stream()
-        raise last_error
+            self._log("MODE", "Passive listen before first probe")
+            try:
+                packet = self._receive(status_only=True, timeout=PASSIVE_TIMEOUT)
+            except ValueError as exc:
+                # If bytes are arriving, do not send traffic to an unidentified
+                # or malformed device. Only silence permits the explicit probe.
+                if not str(exc).startswith("No RX bytes") or self._cancelled():
+                    raise
+            else:
+                self.established = self.streaming = True
+                if self.trace is not None:
+                    self.trace.streaming = True
+                self._log("MODE", "Detected existing stream; monitor only; no RCU OFF on close")
+                return parse_legacy_status(packet)
+        # Connect already requires confirmation of manual power, data-only
+        # cable and Standby RX. A single poll is enough to diagnose silence.
+        packet = self._exchange(LEGACY_STATUS_REQUEST, status_only=True, expires=expires, cancelled=cancelled)
+        self.established = True
+        return parse_legacy_status(packet)
 
     def control(self, action, stop, expires, *, cancelled=None, model=None, expected_tune=None, **unused):
         status = self.status(control_check=True)

@@ -91,12 +91,14 @@ class LegacyTests(unittest.TestCase):
         self.assertEqual(LegacyPort(raw).status()[1:3], ("Standby", "RX"))
         self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST])
 
-    def test_retry_read_only_status_after_no_response(self):
+    def test_single_read_only_status_after_no_response(self):
         raw = SerialFake([b"", packet()])
-        self.assertEqual(LegacyPort(raw).status()[0], "1K-FA")
-        self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST] * 2)
+        with patch("legacy_protocol.REPLY_TIMEOUT", .02), patch("legacy_protocol.PASSIVE_TIMEOUT", .01):
+            with self.assertRaisesRegex(ValueError, "No RX bytes"):
+                LegacyPort(raw).status()
+        self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST])
 
-    def test_stream_fallback_and_monitor_only(self):
+    def test_explicit_stream_and_monitor_only(self):
         status_frame = packet(flags=0x10, context=0)
         ack = bytes.fromhex("aa aa aa 01 06 06")
         class StreamFake(SerialFake):
@@ -114,9 +116,9 @@ class LegacyTests(unittest.TestCase):
                     self.buf.extend(status_frame)
                 return super().read(n)
         raw = StreamFake([])
-        trace = LegacyTrace("COM1", LEGACY_MODES[0])
+        trace = LegacyTrace("COM1", LEGACY_MODES[2])
         with patch("legacy_protocol.REPLY_TIMEOUT", .02), patch("legacy_protocol.POLL_SPACING", 0):
-            port = LegacyPort(raw, trace=trace)
+            port = LegacyPort(raw, mode=LEGACY_MODES[2], trace=trace)
             self.assertEqual(port.status()[0:3], ("1K-FA", "Standby", "RX"))
             self.assertTrue(trace.streaming)
             self.assertEqual(port.status()[0], "1K-FA")
@@ -124,11 +126,11 @@ class LegacyTests(unittest.TestCase):
             self.assertIn("monitoring only", note)
             self.assertEqual(status[1], "Standby")
             port.close()
-        self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST, LEGACY_STATUS_REQUEST, LEGACY_STREAM_REQUEST, LEGACY_STATUS_REQUEST])
+        self.assertEqual(raw.out, [LEGACY_STREAM_REQUEST, LEGACY_STATUS_REQUEST])
         self.assertFalse(raw.active)
         report = trace.report()
         for part in ("COM1", "9600 8N1", "TX: 55 55 55 01 80 80", "RX: AA AA AA 01 06 06",
-                     "RX: (no bytes)", "Validated status 0x80", "Serial port closed"):
+                     "Validated status 0x80", "Serial port closed"):
             self.assertIn(part, report)
 
     def test_poll_only_failure_is_bounded_and_does_not_enable_stream(self):
@@ -138,7 +140,7 @@ class LegacyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "No complete"):
                 port.status()
             port.close()
-        self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST] * 2)
+        self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST])
 
     def test_explicit_stream_sends_rcu_on_without_poll(self):
         raw = SerialFake([packet(), b""])
@@ -155,7 +157,7 @@ class LegacyTests(unittest.TestCase):
             self.assertEqual(port.status()[0], "1K-FA")
             with self.assertRaisesRegex(ValueError, "No complete"):
                 port.status()
-        self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST] * 3)
+        self.assertEqual(raw.out, [LEGACY_STATUS_REQUEST] * 2)
 
     def test_unknown_checksum_valid_status_ignored_before_valid(self):
         raw = SerialFake([packet(revision=0x82) + packet()])
