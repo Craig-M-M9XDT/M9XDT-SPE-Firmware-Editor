@@ -15,6 +15,7 @@ from analogue_meters import AnalogueMeter, meter_readings, DEMO_STATUS, rf_readi
 from platform_ui import serial_field
 from meter_samples import MeterSamples
 from amp_menu import AmpMenu
+from legacy_protocol import LegacyPort, LegacyTrace, LEGACY_MODES, STARTUP_TIMEOUT
 from meter_appearance import (AppearanceDialog, Wallpaper, load_appearance, FRAME_RATES, RETURN_TIMES, RF_MODES, TEMP_SCALES,
                               save_appearance)
 from amp_connection import (BACKLIGHT_KEYS, EMPTY, Endpoint, LEGACY_MODEL, lan_address, normal_display, panel_tune_case,
@@ -80,6 +81,8 @@ def poll(stop, events, endpoint, controls, lights):
     try:
         if endpoint:
             port = open_endpoint(endpoint)
+            if isinstance(port, LegacyPort):
+                port.stop = stop
         due = time.monotonic()
         lcd_seen = False
         lamp = TuneLight(lights)
@@ -114,6 +117,8 @@ def poll(stop, events, endpoint, controls, lights):
                                                       on_tune_ack=lamp.start)
                     except (ValueError, OSError) as exc:
                         # The key may have reached the amplifier. Never resend.
+                        if endpoint.trace is not None:
+                            endpoint.trace.record("COMMAND ERROR", str(exc))
                         events.put((time.monotonic(), None,
                                     "Command outcome uncertain: " + str(exc), True))
                         return
@@ -136,10 +141,16 @@ def poll(stop, events, endpoint, controls, lights):
                     events.put((time.monotonic(), None, str(exc), False))
                 stop.wait(.4)
     except (ImportError, OSError, ValueError) as exc:
+        if endpoint and endpoint.trace is not None:
+            endpoint.trace.record("ERROR", str(exc))
         events.put((time.monotonic(), None, str(exc), False))
     finally:
         if port:
-            port.close()
+            try:
+                port.close()
+            except (OSError, ValueError) as exc:
+                if endpoint and endpoint.trace is not None:
+                    endpoint.trace.record("CLOSE ERROR", str(exc))
 
 
 def segment_rows(image):
@@ -165,6 +176,7 @@ class Monitor:
         self.last_match = None
         self.retired = []
         self.endpoint = None
+        self.legacy_trace = None
         self.latest = None
         self.pending = None
         self.backlight_result = ""
@@ -290,6 +302,16 @@ class Monitor:
         self.connection_hint.grid(row=3, column=0, columnspan=2, sticky="w", pady=12)
         self.connection_error = ttk.Label(fields, text="", foreground="#FFB84D", wraplength=560)
         self.connection_error.grid(row=4, column=0, columnspan=2, sticky="w", pady=5)
+        self.legacy_mode_label = ttk.Label(fields, text="Original 1K-FA receive mode")
+        self.legacy_mode_label.grid(row=5, column=0, sticky="w", pady=5, padx=(0, 18))
+        self.legacy_mode = ttk.Combobox(fields, values=LEGACY_MODES, state="readonly", width=30)
+        self.legacy_mode.set(LEGACY_MODES[0])
+        self.legacy_mode.grid(row=5, column=1, sticky="w")
+        self.legacy_mode_label.grid_remove()
+        self.legacy_mode.grid_remove()
+        self.export_serial_log = ttk.Button(fields, text="Export RS-232 diagnostic report…",
+                                            command=self.export_legacy_report, state="disabled")
+        self.export_serial_log.grid(row=6, column=0, columnspan=2, sticky="w", pady=8)
         options.columnconfigure(1, weight=1)
         self.meter_demo = tk.BooleanVar(value=False)
         self.temp_scale = ttk.Combobox(options, state="readonly", width=15,
@@ -542,6 +564,13 @@ class Monitor:
     def transport_changed(self, *_):
         lan = self.transport.get() == "SPE LAN-UNIT"
         self.connection_error.configure(text="")
+        legacy = self.transport.get() == "Original 1K-FA RS-232"
+        if legacy:
+            self.legacy_mode_label.grid()
+            self.legacy_mode.grid()
+        else:
+            self.legacy_mode_label.grid_remove()
+            self.legacy_mode.grid_remove()
         if lan:
             self.port.grid_remove()
             self.address.grid()
@@ -555,11 +584,28 @@ class Monitor:
             serial_label, serial_hint = serial_field()
             self.endpoint_label.configure(text=serial_label)
             if self.transport.get() == "Original 1K-FA RS-232":
-                self.connection_hint.configure(text="Original 1K-FA only: 9600 baud, 8N1. Use a data-only RS-232 cable with DTR (pin 4) disconnected. Turn the amplifier on manually. First and later legacy series use different binary status codes; AmpSuite checks both.")
+                self.connection_hint.configure(text="Original 1K-FA only: 9600 baud, 8N1. Use a data-only RS-232 cable with DTR (pin 4) disconnected. Turn the amplifier on manually. Auto tries polling, then continuous monitoring. Stream mode is read-only. Export a diagnostic report even if the connection fails.")
             else:
                 self.connection_hint.configure(text=serial_hint)
             self.browser.grid_remove()
         self.refresh_vendor_buttons()
+
+    def export_legacy_report(self):
+        if self.legacy_trace is None:
+            return
+        path = filedialog.asksaveasfilename(parent=self.settings,
+                    title="Save RS-232 diagnostic report",
+                    initialfile="AmpSuite-v4.8.5-RS232.txt",
+                    defaultextension=".txt", filetypes=[("Text report", "*.txt")])
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as report:
+                report.write(self.legacy_trace.report())
+        except OSError as exc:
+            messagebox.showerror("Diagnostic report", str(exc), parent=self.settings)
+        else:
+            messagebox.showinfo("Diagnostic report", "Report saved locally. Review it before sharing.", parent=self.settings)
 
     def refresh_vendor_buttons(self):
         available = (self.transport.get() == "SPE LAN-UNIT"
@@ -604,6 +650,7 @@ class Monitor:
         self.pending = None
         self.backlight_result = ""
         self.transport.configure(state="readonly")
+        self.legacy_mode.configure(state="readonly")
         self.port.configure(state="normal")
         self.address.configure(state="normal")
         self.connect.configure(text="Connect")
@@ -634,7 +681,13 @@ class Monitor:
                         "Some serial adapters assert it when opened. Close Expert Console first.\n\n"
                         "Connect for monitoring and limited basic controls?", parent=self.panel, default="no"):
                     return
-                endpoint = Endpoint("LEGACY" if legacy else "USB", device)
+                if legacy:
+                    mode = self.legacy_mode.get()
+                    self.legacy_trace = LegacyTrace(device, mode)
+                    self.export_serial_log.configure(state="normal")
+                    endpoint = Endpoint("LEGACY", device, mode, self.legacy_trace)
+                else:
+                    endpoint = Endpoint("USB", device)
         except ValueError as exc:
             self.status.configure(text="Connection setup required")
             self.connection_error.configure(text=str(exc))
@@ -646,6 +699,7 @@ class Monitor:
         self.start_feed("amp", endpoint)
         self.connect.configure(text="Disconnect")
         self.transport.configure(state="disabled")
+        self.legacy_mode.configure(state="disabled")
         self.port.configure(state="disabled")
         self.address.configure(state="disabled")
         self.browser.state(["disabled"])
@@ -662,8 +716,11 @@ class Monitor:
         self.freq.set("")
         self.radio.configure(text="Connecting…" if self.follow.get() else "Manual lookup")
 
+    def legacy_streaming(self):
+        return bool(self.endpoint and self.endpoint.trace is not None and self.endpoint.trace.streaming)
+
     def refresh_controls(self):
-        ready = "amp" in self.feeds and not self.pending and self.latest is not None
+        ready = "amp" in self.feeds and not self.pending and self.latest is not None and not self.legacy_streaming()
         if not self.latest:
             hint = ""
         elif self.tune_lit:
@@ -768,7 +825,7 @@ class Monitor:
     def request_control(self, action, menu=None):
         if action == "tune":
             return self.auto_tune()
-        if self.pending or not control_allowed(action, self.latest) or "amp" not in self.feeds:
+        if self.legacy_streaming() or self.pending or not control_allowed(action, self.latest) or "amp" not in self.feeds:
             return
         if self.menu is not menu and action not in MENU_INDEPENDENT:
             return
@@ -954,7 +1011,8 @@ class Monitor:
         stamp = time.monotonic() if observed_at is None else observed_at
         self.samples.add(data, meter_readings(data, self.temp_scale.get()), stamp)
         self.latest = data
-        self.status.configure(text=error or ("Connected" if self.endpoint else "Offline"))
+        connected_label = "Connected • legacy stream (monitor only)" if self.legacy_streaming() else "Connected"
+        self.status.configure(text=error or (connected_label if self.endpoint else "Offline"))
         self.refresh_controls()
         self.model = data[0] if data else ""
         self.refresh_meters()
@@ -1006,14 +1064,23 @@ class Monitor:
                 stamp, data, error, command_result = result
                 feed["stamp"] = stamp if data is not None else None
                 if key == "amp" and data is None:
+                    if self.endpoint and self.endpoint.transport == "LEGACY":
+                        self.connection_error.configure(text=error + " • Export the RS-232 diagnostic report.")
                     self.disconnected(error)
                     continue
                 if command_result:
                     error = ""
                 elif key == "amp" and self.control_note.cget("text").startswith(("Connect for controls", "Controls disabled", "Connecting")):
-                    self.control_note.configure(text="Amp menu opens SET and navigation keys • use standby RX with no warnings or alarms.")
-            elif feed["stamp"] and time.monotonic()-feed["stamp"] > 3:
+                    self.control_note.configure(text="Legacy stream: monitoring only • export an RS-232 diagnostic report."
+                                                if self.legacy_streaming() else
+                                                "Amp menu opens SET and navigation keys • use standby RX with no warnings or alarms.")
+            elif feed["stamp"] and time.monotonic()-feed["stamp"] > (
+                    STARTUP_TIMEOUT if key == "amp" and self.endpoint and self.endpoint.transport == "LEGACY"
+                    and self.latest is None else 3):
                 if key == "amp":
+                    if self.endpoint and self.endpoint.trace is not None:
+                        self.endpoint.trace.record("ERROR", "Status lost • reconnect manually")
+                        self.connection_error.configure(text="Status lost • Export the RS-232 diagnostic report.")
                     self.disconnected("Status lost • reconnect manually")
                     continue
                 data, error = None, "Stale radio signal"

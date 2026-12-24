@@ -45,6 +45,30 @@ class GuiTests(unittest.TestCase):
         m.display(None, "Offline")
         self.assertTrue(m.controls["display"].instate(["disabled"]))
 
+    def test_legacy_diagnostic_mode_and_export(self):
+        from legacy_protocol import LegacyTrace, LEGACY_MODES, parse_legacy_status
+        from test_legacy_protocol import packet
+        m = self.monitor
+        m.transport.set("Original 1K-FA RS-232")
+        m.transport_changed()
+        self.assertEqual(m.legacy_mode.winfo_manager(), "grid")
+        self.assertEqual(m.legacy_mode.get(), LEGACY_MODES[0])
+        trace = LegacyTrace("COM1", LEGACY_MODES[2])
+        trace.streaming = True
+        m.legacy_trace = trace
+        m.endpoint = Endpoint("LEGACY", "COM1", LEGACY_MODES[2], trace)
+        m.feeds["amp"] = {"stop": __import__("threading").Event()}
+        m.display(parse_legacy_status(packet(flags=0x10, context=0)), "")
+        self.assertTrue(all(b.instate(["disabled"]) for b in m.controls.values()))
+        self.assertIn("monitor only", m.status.cget("text"))
+        m.feeds.clear()
+        m.endpoint = None
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "report.txt"
+            with patch("live_amp.filedialog.asksaveasfilename", return_value=str(path)), patch("live_amp.messagebox.showinfo"):
+                m.export_legacy_report()
+            self.assertIn("COM1", path.read_text(encoding="utf-8"))
+
     def test_settings_is_hidden_and_preserves_lookup(self):
         m = self.monitor
         self.assertEqual(m.settings.state(), "withdrawn")

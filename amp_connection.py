@@ -3,12 +3,12 @@
 The connection is explicitly selected by the operator. No device discovery,
 automatic reconnection, transmit keying or firmware upload is implemented here.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import ipaddress
 import select
 import socket
 import time
-from legacy_protocol import LegacyPort, LEGACY_MODEL, allowed as legacy_allowed
+from legacy_protocol import LegacyPort, LegacyTrace, LEGACY_MODES, LEGACY_MODEL, allowed as legacy_allowed
 
 REQUEST = bytes.fromhex("55 55 55 01 90 90")
 HEADER = bytes.fromhex("AA AA AA 43")
@@ -39,6 +39,8 @@ COMMANDS = {"standby": 0x0D, "operate": 0x0D, "input": 0x01,
 class Endpoint:
     transport: str
     address: str
+    legacy_mode: str = LEGACY_MODES[0]
+    trace: LegacyTrace | None = field(default=None, compare=False, repr=False)
 
     @property
     def label(self):
@@ -94,12 +96,23 @@ def open_endpoint(endpoint):
     if endpoint.transport not in ("USB", "LEGACY"):
         raise ValueError("Unknown connection type")
     import serial
-    port = serial.Serial(baudrate=9600 if endpoint.transport == "LEGACY" else 115200,
-                         timeout=.08, write_timeout=.3)
+    if endpoint.transport == "LEGACY":
+        trace = endpoint.trace
+        if trace is not None:
+            trace.record("OPEN", "Opening serial port with DTR/RTS disabled; manual amplifier power required")
+        port = serial.Serial(baudrate=9600, bytesize=8, parity="N", stopbits=1,
+                             xonxoff=False, rtscts=False, dsrdtr=False, timeout=.08, write_timeout=.3)
+        port.dtr = port.rts = False
+        port.port = endpoint.address
+        port.open()
+        if trace is not None:
+            trace.record("OPEN", "Port opened successfully")
+        return LegacyPort(port, mode=endpoint.legacy_mode, trace=trace)
+    port = serial.Serial(baudrate=115200, timeout=.08, write_timeout=.3)
     port.dtr = port.rts = False
     port.port = endpoint.address
     port.open()
-    return LegacyPort(port) if endpoint.transport == "LEGACY" else port
+    return port
 
 
 def parse_status(packet):

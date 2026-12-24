@@ -1,0 +1,80 @@
+name: AmpSuite v4.8.5 Windows prerelease
+on:
+  push:
+    branches: ['build/ampsuite-v4.8.5-rs232-diagnostics']
+    paths: ['.github/workflows/release-v4.8.5.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ampsuite-v4-8-5-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/build/ampsuite-v4.8.5-rs232-diagnostics'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned build dependencies
+        run: python -m pip install pyserial==3.5 pillow==13.0.0 pyinstaller==6.11.1
+      - name: Test full source suite
+        run: python -m unittest discover -v
+      - name: Build Windows x64 v4.8.5
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name M9XDT-AmpSuite-v4.8.5 --hidden-import PIL.WebPImagePlugin --add-data "assets;assets" --add-data "firmware_index.json;." spe_firmware_editor.py
+      - name: Verify UI startup and package release
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "dist/M9XDT-AmpSuite-v4.8.5.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--gui-smoke-test" -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw "UI smoke test timed out" }
+          if ($p.ExitCode -ne 0) { throw "UI smoke test exited $($p.ExitCode)" }
+          New-Item -ItemType Directory -Path out, package -Force | Out-Null
+          Copy-Item $exe package/
+          Copy-Item README.md, RELEASE-4.8.5.md, LICENSE package/
+          $bin = Get-FileHash -Algorithm SHA256 $exe
+          $bin.Hash.ToLower() + "  M9XDT-AmpSuite-v4.8.5.exe" | Set-Content package/SHA256SUMS.txt -Encoding ascii
+          Compress-Archive -Path package/* -DestinationPath out/M9XDT-AmpSuite-v4.8.5-Windows-x64.zip
+          python -c "import zipfile; z=zipfile.ZipFile('out/M9XDT-AmpSuite-v4.8.5-Windows-x64.zip'); assert z.testzip() is None; assert 'M9XDT-AmpSuite-v4.8.5.exe' in z.namelist(); print(z.namelist())"
+          $zip = Get-FileHash -Algorithm SHA256 out/M9XDT-AmpSuite-v4.8.5-Windows-x64.zip
+          $zip.Hash.ToLower() + "  M9XDT-AmpSuite-v4.8.5-Windows-x64.zip" | Set-Content out/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmpSuite-v4.8.5-Windows-x64
+          path: out/*
+          if-no-files-found: error
+  prepare-prerelease:
+    needs: build
+    if: github.ref == 'refs/heads/build/ampsuite-v4.8.5-rs232-diagnostics'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: AmpSuite-v4.8.5-Windows-x64
+          path: out
+      - name: Validate checksum and prepare new draft prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          if gh release view v4.8.5 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::v4.8.5 already exists; refusing to overwrite a release"
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v4.8.5" >/dev/null 2>&1; then
+            echo "::error::v4.8.5 tag already exists; refusing to reuse a tag"
+            exit 1
+          fi
+          gh release create v4.8.5 out/M9XDT-AmpSuite-v4.8.5-Windows-x64.zip out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AmpSuite v4.8.5 — Original 1K-FA RS-232 Diagnostic Preview" --notes-file RELEASE-4.8.5.md --draft --prerelease
+          gh release view v4.8.5 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url

@@ -1,8 +1,18 @@
-# M9XDT AmpSuite v4.8.4 — Multi-model prerelease
+# M9XDT AmpSuite v4.8.5 — Original 1K-FA RS-232 diagnostics prerelease
 
-[Download the Windows x64 prerelease](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.4)
+[Download the Windows x64 prerelease](https://github.com/Craig-M-M9XDT/M9XDT-SPE-Firmware-Editor/releases/tag/v4.8.5)
 
-This prerelease is based on the stable v4.8.3 Windows release. Hardware verification of the new legacy and Taurus protocols is outstanding. The stable v4.8.3 release remains available.
+This diagnostic prerelease is based on v4.8.4, following a report that the original SPE 1K-FA works in the official Expert Console on COM1 but not in AmpSuite. The stable v4.8.3 and earlier v4.8.4 releases remain unchanged. The new receive path has only been tested with synthetic traffic; hardware verification is still outstanding.
+
+### Original 1K-FA connection diagnostic
+
+1. Close the official Expert Console and all other serial clients. With the radio in receive, power the amplifier on manually and leave it in Standby. Use the documented straight-through, data-only RS-232 connection (pins 2, 3 and 5; isolate DTR pin 4). Opening an adapter may momentarily assert DTR, even when the software requests DTR off.
+2. In **App settings → Connection**, select **Original 1K-FA RS-232**, the known working COM port (e.g. COM1), and **Auto (poll, then stream)**. Press **Done → Connect**. Confirm the manual-power and cable warning.
+3. Auto tries two read-only RCU OFF status requests (9600 8N1); if neither produces valid status on initial connection, it tries RCU ON continuous monitoring. **Poll (RCU OFF)** or **Stream (RCU ON)** can be selected explicitly while disconnected.
+4. Poll mode retains the previously limited, fresh-status-checked legacy keys. Continuous stream mode is **monitoring only** and sends no front-panel keys. On disconnect, the application attempts one RCU OFF request to stop continuous telemetry. If an established connection is lost, reconnect manually.
+5. If connection succeeds or fails, return to **App settings → Connection → Export RS-232 diagnostic report…**. Save the text file and review it before sharing. It contains the selected COM port, requested serial settings, timestamped TX/RX hex bytes, replies (including rejected frames, ACK/NAK, checksums, retry and timeout results), and port-open errors. The report stays local until explicitly shared. The bounded log preserves the first 40 records and the most recent 900; export before starting another legacy session.
+
+For this prerelease, please supply the amplifier hardware series and installed firmware version alongside the report. No firmware update is needed.
 
 - **Original Expert 1K-FA:** explicitly select Original 1K-FA RS-232, 9600 baud 8N1. Both documented 35-byte binary status revisions are implemented. Power the amp on manually and use a data-only RS-232 cable with DTR (pin 4) disconnected. Confirm the correct cable against the SPE manuals. Opening a serial adapter can momentarily assert DTR; AmpSuite does not provide remote power-on.
 - **Original 1K-FA controls in this preview:** monitoring, input, antenna, band, power-level, display and Standby / Operate keys. Commands require fresh validated RX/home status. No automatic tuner, manual L/C, remote OFF, backlight, LCD mirror or menu controls on the legacy protocol until equivalent model-specific checks are verified on hardware. SWR is available in Standby TX only; in Operate the corresponding protocol word is gain, not ATU SWR. Standby power is exciter drive. Legacy temperature is normalized to Celsius.
@@ -31,7 +41,7 @@ The portable executable is unsigned and includes Python, Tk, Pillow and pySerial
 
 ## Set up CAT or antenna assignments on a 2K-FA
 
-1. Close SPE Term and older AmpSuite windows. Extract the ZIP to a new folder and run **M9XDT-AmpSuite-v4.8.4.exe**. Click the intro to skip it.
+1. Close SPE Term and older AmpSuite windows. Extract the ZIP to a new folder and run **M9XDT-AmpSuite-v4.8.5.exe**. Click the intro to skip it.
 2. Leave the radio in receive and the amp in standby. Choose **App settings → Connection → USB / serial**, select the amp’s COM port, press **Done** and **Connect**. F10 also opens the app navigation.
 3. Check that **2K-FA**, **Standby**, **RX** and the intended **INPUT** agree with the amplifier. Check the warning and alarm fields. The setup keys require both fields to show N.
 4. Open **Amp menu**. This reads the display without sending a setup key. Compare the screen with your amplifier before making a change. If it is missing or differs, watch the physical display and tick **I’m watching the amp’s own LCD**. If you cannot see either display reliably, stop.
