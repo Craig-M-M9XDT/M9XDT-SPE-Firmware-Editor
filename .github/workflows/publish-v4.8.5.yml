@@ -1,0 +1,37 @@
+name: Publish verified AmpSuite v4.8.5 diagnostic prerelease
+on:
+  push:
+    branches: ['build/ampsuite-v4.8.5-rs232-diagnostics']
+    paths: ['.github/workflows/publish-v4.8.5.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/build/ampsuite-v4.8.5-rs232-diagnostics'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify exact draft and publish without replacing latest stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_COMMIT: 732d80d789246d86d9cd7f270a14aa4bef36556b
+          RELEASE_ID: '495854563'
+          ZIP_DIGEST: 'sha256:333e2a7317add7b0f4178f26704029ea2c0f55fef04a44459fa36aebf724976c'
+          SUM_DIGEST: 'sha256:585bf2de7683552931ecb3edd4d97d2671254b635ad6ccfe51ee244d5a3ec2c6'
+        run: |
+          set -euo pipefail
+          release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          gh api "$release" > draft.json
+          jq -e --arg commit "$BUILD_COMMIT" --arg zip "$ZIP_DIGEST" --arg sum "$SUM_DIGEST" '
+            .tag_name == "v4.8.5" and .target_commitish == $commit and .draft and .prerelease
+            and (.assets | length == 2)
+            and any(.assets[]; .name == "M9XDT-AmpSuite-v4.8.5-Windows-x64.zip" and .state == "uploaded" and .digest == $zip)
+            and any(.assets[]; .name == "SHA256SUMS.txt" and .state == "uploaded" and .digest == $sum)
+          ' draft.json
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v4.8.5" > tag.json 2>/dev/null; then
+            jq -e --arg commit "$BUILD_COMMIT" '.object.sha == $commit' tag.json
+          fi
+          gh api -X PATCH "$release" -F draft=false -F prerelease=true -f make_latest=false > published.json
+          jq -e '(.draft | not) and .prerelease and .tag_name == "v4.8.5"' published.json
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v4.8.5" --jq '.object.sha' | grep -Fx "$BUILD_COMMIT"
+          jq -r '.html_url, (.assets[] | .browser_download_url)' published.json
